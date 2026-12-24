@@ -70,7 +70,7 @@
 
 - 置き場: `yuanying/k8s-manifests-fraction` に、**最初の本番の書き込み（段 0a の試行の 1 本）の前に** Issue を 1 本立てる（題「Longhorn 1.13.1 engine upgrade log」、計画の commit の URL を本文に書く）。段 0a・0b・3・4・5・6・7・8 のどの書き込みも、この Issue が用意できるまで始めないリポジトリは公開で Issue を受け付ける。ネメシスは書き込み権限を持たないが、Issue とコメントは作れる［2026-12-24 20:38 に API で読んだ。作るのは試していない］。Issue の番号を作業の場に出す
 - **用意の確かめ**（段 0a の前に 1 回、窓を受けて書き込みを始める前に毎回）: `gh issue view $ISSUE -R yuanying/k8s-manifests-fraction --json number,state,url` で、リポジトリが `yuanying/k8s-manifests-fraction`、番号が作業の場に出したもの、`state` が `OPEN` であることを読む。作業者（その段を流す人）が「start <段> by <作業者>」のコメントを 1 つ投稿し、下の「投稿が通った」の条件を満たすことを確かめる。どれかが欠ければ書き込みを始めない
-- **「投稿が通った」の条件**: `gh issue comment` の rc が 0、かつ返った URL が `https://github.com/yuanying/k8s-manifests-fraction/issues/<ISSUE>#issuecomment-<数字>` の形に完全に一致すること。rc 0 だけ、URL を表示しただけでは通ったとしない
+- **「投稿が通った」の条件**: `gh issue comment` の rc が 0、かつ返った URL が `https://github.com/yuanying/k8s-manifests-fraction/issues/<ISSUE>#issuecomment-<数字>` の形に完全に一致すること。出力は全体を 1 つの文字列として照らし、URL 以外の行が混じれば通さない。rc 0 だけ、URL を表示しただけでは通ったとしない
 - **公開の Issue に載せるのは、下に挙げた項目だけ**。ログの末尾・stderr・コマンドの出力をそのまま送らない（失敗のときは任意のエラー文や、前の実行の結果になりうる）。詳しいログは `$D` に残し、Issue には載せない
 - 家と DM が fraction の上にあるのに対し、ネメシスから GitHub への道は ithaca の Sentinel（ネメシスの Pod のサイドカー）を通り、fraction を通らない見込み（本人、2026-12-24 20:37。家が落ちた状態で試したことはない）。本人は端末から、家が落ちていても読める
 - 段 6 の 1 本ごとに、次の三つのコメントを順に足す。コメントは足すだけで、消したり書き換えたりしない
@@ -597,7 +597,8 @@ KUBECTL="kubectl --context=fraction" $T/lh-state.sh $D/after-sync
    set -euo pipefail
    export KUBECTL="kubectl --context=fraction-longhorn-maint"
    ISSUE=<§0.3 で立てた Issue の番号>   # 空なら止める
-   [ -n "$ISSUE" ] && gh issue view $ISSUE -R yuanying/k8s-manifests-fraction --json state -q .state | grep -qx OPEN || { echo "STOP issue"; exit 1; }
+   st=$(gh issue view "$ISSUE" -R yuanying/k8s-manifests-fraction --json state -q .state) || st=""
+   [ -n "$ISSUE" ] && [ "$st" = OPEN ] || { echo "STOP issue"; exit 1; }   # 出力全体が OPEN の 1 語のときだけ通す（行単位で照らさない）
    [ "$(wc -l < $D/approved-39.txt)" -eq 39 ] && [ -z "$(sort $D/approved-39.txt | uniq -d)" ] || { echo "STOP approved list"; exit 1; }
    $K get volumes.longhorn.io -o name > $D/eu-list.raw || { echo "STOP list rc=$?"; exit 1; }   # 一覧が取れなければ即止める
    cut -d/ -f2 $D/eu-list.raw | sort > $D/eu-list.txt
@@ -622,7 +623,8 @@ KUBECTL="kubectl --context=fraction" $T/lh-state.sh $D/after-sync
    post() {  # <本文>  投稿が通った（rc 0 かつ URL の形が完全一致）ときだけ 0 を返す
      local u rc=0
      u=$(gh issue comment "$ISSUE" -R "$R" --body "$1" 2>> "$D/gh.log") || rc=$?
-     [ "$rc" -eq 0 ] && printf '%s\n' "$u" | grep -Eqx "https://github\.com/$R/issues/$ISSUE#issuecomment-[0-9]+" || return 1
+     # 出力全体を 1 つの文字列として照らす。URL 以外の行が 1 行でも混じれば通さない（grep -x は行単位なので使わない）
+     [ "$rc" -eq 0 ] && [[ "$u" =~ ^https://github\.com/yuanying/k8s-manifests-fraction/issues/${ISSUE}#issuecomment-[0-9]+$ ]] || return 1
      echo "posted $u"
    }
    eu() {  # <表の番号> <volume>
