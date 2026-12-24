@@ -414,13 +414,16 @@ $A | jq -r '.status.resources[] | select(.status != "Synced") | .kind + "/" + .n
 $A | jq '[.status.resources[] | select(.requiresPruning == true)] | length'
 SHA=$(gh api repos/yuanying/fleet-infra/git/ref/heads/main --jq .object.sha); echo "$SHA" | tee $D/sha.txt   # ref のメタデータだけ（patch を返さない）
 TREE=$(gh api repos/yuanying/fleet-infra/git/commits/$SHA --jq .tree.sha); echo "$TREE" | tee $D/tree.txt
-git clone -q --filter=blob:none --no-checkout https://github.com/yuanying/fleet-infra.git /tmp/fleet-infra-lh1131   # 読むためだけの clone
-git -C /tmp/fleet-infra-lh1131 sparse-checkout set infrastructure/longhorn   # 許可したパスだけを取り出す
-git -C /tmp/fleet-infra-lh1131 checkout -q "$SHA"
-[ "$(git -C /tmp/fleet-infra-lh1131 rev-parse HEAD^{tree})" = "$TREE" ] || echo "STOP tree"
-git -C /tmp/fleet-infra-lh1131 log --oneline ef204fe..HEAD -- infrastructure/longhorn   # 何も出ないこと
-kubectl kustomize /tmp/fleet-infra-lh1131/infrastructure/longhorn/prod > $D/lh-prod.yaml           # §1.2 の確かめを流し直す
+ghq get yuanying/fleet-infra 2>/dev/null || true   # 無ければ ghq で取る。あれば何もしない（pull も checkout もしない）
+R=$(ghq list -p -e github.com/yuanying/fleet-infra) || { echo "STOP ghq"; exit 1; }
+git -C "$R" fetch -q origin "$SHA"   # 取るのは object だけ。既存の作業ツリーと branch は変えない
+[ "$(git -C "$R" rev-parse "$SHA^{tree}")" = "$TREE" ] || { echo "STOP tree"; exit 1; }   # 固定した SHA の tree を照らす
+git -C "$R" log --oneline ef204fe.."$SHA" -- infrastructure/longhorn   # 何も出ないこと
+W=$(mktemp -d); git -C "$R" archive "$SHA" infrastructure/longhorn | tar -x -C "$W"   # 固定 SHA の tree から、許可したパスだけを一時の場所に出す
+kubectl kustomize "$W/infrastructure/longhorn/prod" > $D/lh-prod.yaml           # §1.2 の確かめを流し直す
 ```
+
+- 取り出しは `ghq` で管理する clone から行う（誰が段 2 を行っても同じ。ペネロペが行う場合も `ghq` 必須）。既存の checkout・branch・作業ツリーは変えず、`fetch` で object を取り、固定した `$SHA` の tree を `archive` で一時の場所に出して読む。`/tmp` への新しい clone は作らない
 
 期待する差分（#635 の中身。§1.2、2026-12-24 の状態）:
 
@@ -778,11 +781,11 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 1. 本人が `penelope-grant revoke --kube longhorn-maint --to <住人>` で閉じる。**期限が切れていても印は残るので、期限切れでも revoke する**
 2. 本人が「閉じた」と時刻が出たことを見る。**401 が返るようになっただけでは閉じたと扱わない**
 3. 本人が Setting 2 つ（`concurrent-replica-rebuild-per-node-limit` 5、`node-drain-policy` block-if-contains-last-replica）が通常値かを読む。違えば本人が戻す
-4. そのうえで次の窓を渡す（A→P、P→B、中断後の頼み直しのどれも）
+4. そのうえで次の窓を渡す。順は段 1b → 0a → 0b に合わせて **P→A→B**（P→A、A→B、中断後の頼み直しのどれも）
 
 窓 P（ペネロペ）も技術的には書ける（`longhorn-maint` の範囲）。P で行うのは段 1b の `can-i` と `--dry-run=server` だけで、実物を作る・patch する・消すことはしない。
 
-**残り時間の判定**: 窓を受けた時刻（「渡した」の時刻）を `$D/window.txt` に書き、残り = 受けた時刻 + 長さ − 今、とする。次の段・次の 1 本を**始める前**に、残りが下の値以上であることを確かめる。足りなければその段に入らず、今の段の終わりで止まり、上の順で頼み直す。
+**残り時間の判定**: 基準は**実際の失効時刻**とする。窓を受けたら、本人が `penelope-grant --agent nemesis list` に出た失効時刻を作業の場に貼り、それを `$D/window.txt` に書く。残り = 失効時刻 − 今。受けた時刻 + 長さでは数えない（渡してから使えるまで最大約 90 秒あり、そのぶん実際の残りは短い）。失効後の約 70 秒の猶予は数えない。次の段・次の 1 本を**始める前**に、残りが下の値以上であることを確かめる。足りなければその段に入らず、今の段の終わりで止まり、上の順で頼み直す。
 
 | 窓 | 始める前 | 残りがこれ以上 |
 |---|---|---|
@@ -790,10 +793,23 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 | B | 段 0b の 3 | 150 分 |
 | B | **段 3（Prometheus を止める）** | 120 分（段 3〜7 の見込み 80 分 + 余り） |
 | B | **段 4（sync）** | 110 分。**sync は窓 B が切れても止まらない**ので、段 6 を窓の中で終えられないなら段 4 に入らない |
-| B | 段 6 の新しい 1 本 | 10 分 |
+| B | 段 6 の新しい 1 本 | 15 分（`engine-upgrade.sh` の待ちの上限 600 秒 = 10 分、始める前の dry run と状態の読み 2 分、終わった後の確かめ 2 分、余り 1 分） |
 | B | 段 8 | 15 分 |
 
-再開の条件: 上の順で閉じたことと Setting を確かめた後に新しい窓を受け、段 0b の 5 の読み直し（`lh-state.sh`）を流して、止まったときの記録と違いが無いことを見てから、止まった段の次から始める。段 3〜6 の途中で窓が足りなくなったときは、新しい窓を待つ間も Prometheus を止めている時間（上限 90 分、§4 段 3）に数える。
+再開の条件: 上の順で閉じたことと Setting を確かめた後に新しい窓を受け、段 0b の 5 の読み直し（`lh-state.sh`）を流して、止まったときの記録と違いが無いことを見てから、**止まった段そのものを頭から確かめ直して**始める（「次の段から」にはしない。途中の未処理分を飛ばさないため）。
+
+**段 6 の途中で止まったときの再開**（`engine-upgrade.sh` は、すでに新しい image のボリュームに同じ image を渡すと 50〜51 行で断るので、済んだものを流し直さない）:
+
+1. 段 6 の 0 と同じく一覧を取り、取れなければ止める。名前の集合が承認した 39 本と完全に一致することを確かめる
+2. 39 本を一本ずつ、`spec.image` と `status.currentImage` で三つに分ける
+   - 済み: 両方が v1.13.1、かつ `robustness` が healthy（detached の 7 本は `state` detached で、`currentImage` が v1.13.1）
+   - 未着手: 両方が v1.13.0
+   - 進行中: `spec.image` が v1.13.1 で `currentImage` が v1.13.0、またはその逆
+   - 判定できない: 読めない、どちらでもない値、faulted・degraded・unknown
+3. **進行中か判定できないものが 1 本でもあれば、続けずに止め**、作業の場に出して本人の判断を待つ
+4. 済みと未着手の和が承認した 39 本と完全に一致し、重なりが無いことを確かめる
+5. **未着手のものだけ**に段 6 の 0 の dry run を流し直す。全部が rc 0 のときだけ続ける
+6. 段 6 の表の順のまま、未着手のものだけを 1 から流す。38 が済みで 39 が未着手なら、ペネロペの応えを改めて確かめてから 39 を始める段 3〜6 の途中で窓が足りなくなったときは、新しい窓を待つ間も Prometheus を止めている時間（上限 90 分、§4 段 3）に数える。
 
 | 窓 | 誰に | 何の作業 | 長さ | 頼む命令 |
 |---|---|---|---|---|
