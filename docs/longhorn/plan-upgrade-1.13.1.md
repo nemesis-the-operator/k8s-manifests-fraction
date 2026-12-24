@@ -40,12 +40,12 @@
 
 | 誰 | すること |
 |---|---|
-| **ネメシス** | 起案。段 0a・0b の Longhorn のバックアップ（`longhorn-maint`）、段 2 の差分の読み、段 4 の sync、段 5 の確認、段 6 のエンジンの更新、段 7 の EngineImage の削除、段 8 の完了の確認と記録。作業の間の見張り |
-| **ペネロペ** | この計画のレビュー。段 1 の `penelope-lab` での V1 iSCSI の検証（本番のストレージは使わない）と、本番を変えない範囲での `longhorn-maint` の権限の確認（ペネロペ自身の窓）。作業の間の見張り（ネメシスを含む） |
-| **本人** | 承認、鍵を渡すことと閉じること。段 0b の etcd のスナップショット、dead man's switch の確かめ（外のサービスの画面）、事前 pull を流すかの判断（流すなら本人が流す）、段 3 の Prometheus の停止、段 8 の再開。detached の 5 本の扱いを決める（§3.2）。切り戻しとノードの変更の判断 |
+| **ネメシス** | 起案。段 0a・0b の Longhorn のバックアップ（`longhorn-maint`）、段 2 の差分の読み、段 4 の sync、段 5 の確認、段 6 のエンジンの更新、段 7 の完了の確認、段 8 の EngineImage の削除と記録。作業の間の見張り |
+| **ペネロペ** | この計画のレビュー。段 1 の V1 iSCSI の検証（隔離した VM で、合成データと専用のバックアップ先。本番のストレージは使わない）と、本番を変えない範囲での `longhorn-maint` の権限の確認（ペネロペ自身の窓）。段 6 の 38 と 39 の間で応えること。作業の間の見張り（ネメシスを含む） |
+| **本人** | 承認（計画全体の承認とは別に、段 0a の試行と段 0a 本体の二つの一言。§4 段 0a）、鍵を渡すことと閉じること。段 2 から段 8 の終わりまで fleet-infra の main を止める合意（§4 段 4）。段 0b の etcd のスナップショット、dead man's switch の確かめ（外のサービスの画面）、事前 pull を流すかの判断（流すなら本人が流す）、段 3 の Prometheus の停止、段 7 の再開。Prometheus を止める時間が上限を越えそうなときの判断（§4 段 3）。detached の 5 本の扱いを決める（§3.2。バックアップから外すなら、戻せない危うさに合意したことを記録する）。切り戻しとノードの変更の判断 |
 
 - **ノードを調べる必要が出たとき**: ペネロペが対象の台と症状をネメシスに渡し、ネメシスがその台だけ `access` で期限付きの ssh を申請する。最初は読むだけ（`iscsiadm -m session`、`journalctl`、`crictl ps` など）。読む以上のことは計画外として止まる（§0.1）
-- 同じ `longhorn-maint` を二人に同時に渡さない（fleet-infra `docs/kube-grant.md`「二人に重ねて渡さない」）。ペネロペの窓（段 1）とネメシスの窓（段 0a・0b〜7）は重ねない
+- 同じ `longhorn-maint` を二人に同時に渡さない（fleet-infra `docs/kube-grant.md`「二人に重ねて渡さない」）。ペネロペの窓（段 1）とネメシスの窓（段 0a・0b〜8）は重ねない
 
 ### 0.3 作業の場
 
@@ -57,11 +57,11 @@
 
 | 日 | 段 | 鍵 |
 |---|---|---|
-| 1 日目 | 段 0a（attached 34 本の全量バックアップ、5〜6 時間の見込み） | 窓 A（ネメシス、8h） |
-| 2 日目より前（段 0a の前でも後でもよい） | 段 1（ペネロペの検証と、`longhorn-maint` の確認） | 窓 P（ペネロペ、30m）。窓 A と重ねない |
-| 2 日目（本作業） | 段 0b（当日の 3 つ）→ 段 2 → 段 3 → 段 4 → 段 5 → 段 6 → 段 7 → 段 8 | 窓 B（ネメシス、3h） |
+| 0 日目 | 段 1（ペネロペの検証と、`longhorn-maint` の権限の判定） | 窓 P（ペネロペ、30m） |
+| 1 日目 | 段 0a（試行の 1 本 → 本人の一言 → attached 34 本の全量バックアップ、5〜6 時間の見込み） | 窓 A（ネメシス、8h）。窓 P と重ねない |
+| 2 日目（本作業） | 段 0b（当日の確かめ）→ 段 2 → 段 3 → 段 4 → 段 5 → 段 6 → 段 7 → 段 8 | 窓 B（ネメシス、3h） |
 
-段 1 は段 0a と順を問わないが、窓 A と時間を重ねない（同じ権限を二人に重ねない。§0.2）。段 1 は 2 日目の本作業に入る条件である。2 日目の最初に、段 1 の結果が揃っていることを確かめる（段 0b の 4）。
+**順は段 1 → 段 0a → 2 日目に固定する。** 段 0a は本番への書きなので、その前に段 1b で権限の判定（書かない確かめ）を済ませる。段 1 の 1a・1b の合格が、段 0a と 2 日目の本作業に入る条件である。2 日目の最初にも、段 1 の結果が揃っていることを確かめる（段 0b の 4）。
 
 ## 1. 前提
 
@@ -102,7 +102,7 @@
 
 | スクリプト | 書き込み | この計画での使い方 |
 |---|---|---|
-| `lh-state.sh <dir>` | しない | `KUBECTL="kubectl --context=fraction"`。段 0b・段 5・段 8 で取り、`diff -r` で比べる |
+| `lh-state.sh <dir>` | しない | `KUBECTL="kubectl --context=fraction"`。段 0b・段 5・段 7 で取り、`diff -r` で比べる |
 | `lh-watch.sh` | しない | `KUBECTL="kubectl --context=fraction"`。段 0b から段 8 まで流す |
 | `engine-upgrade.sh <vol> <image> [--dry-run]` | **する**（Volume の `spec.image` だけ） | `KUBECTL="kubectl --context=fraction-longhorn-maint"`。読むのは volumes・replicas・engineimages、書くのは `patch volumes`（`--dry-run=server` を含む）だけ（スクリプト 39〜80 行）で、どれも `longhorn-maint` の範囲に入る［事実］ |
 | `pvcheck.sh` | する | **使わない**（`ADMIN_TOKEN` が要る。本番を変える検証はしない）。代わりに段 1 のペネロペの検証 |
@@ -162,7 +162,7 @@ attached 34（すべて healthy）、detached 5。エンジンはすべて v1.13
 | 2 | 入れ方 | Application `longhorn` の manual sync（ネメシス、ふだんの権限、revision は `main`）。手の `kubectl apply -k` はしない | ADR 0002、`kube-grant.md` 270 行 |
 | 3 | バックアップ | 段 0a で attached 34 本の全量、段 0b の当日に差分。どちらも Snapshot → Backup の後に SystemBackup（`volumeBackupPolicy: disabled`）。detached 5 本は §3.2 で本人が決める | ADR 0009 項 6、上流の Manual Checks |
 | 4 | 事前 pull | 流すかは本人が決める。流すなら本人が流す（段 3 の前） | `kube-grant.md` 268 行 |
-| 5 | replica 1 のボリューム | 段 3 で Prometheus を止め、段 6 で 2 本を detached のまま更新し、段 8 で戻す | §3.1 |
+| 5 | replica 1 のボリューム | 段 3 で Prometheus を止め、段 6 で 2 本を detached のまま更新し、段 7 で戻す | §3.1 |
 | 6 | ほかのボリューム | 止めない。live upgrade | 前回の手順書 §3 の 6 |
 | 7 | NetworkPolicy | 3260 の規則は上流のとおり消す。足し戻さない。段 1 の検証が通ることが条件 | §1.2、§4 段 1 |
 | 8 | エンジンの更新 | 全 39 本を `engine-upgrade.sh` で 1 本ずつ。順は §4 段 6 の表。`natsumi/penelope` が最後 | 前回の手順書 §4.10 |
@@ -193,7 +193,7 @@ attached 34（すべて healthy）、detached 5。エンジンはすべて v1.13
 
 ### 3.2 detached の 5 本の扱い（案。決めるのは本人）
 
-5 本は旧 natsumi の住人のもので、実使用の合計は約 6.7 GiB（§2.3）。どの案でも、段 6 のエンジンの更新（detached のまま `spec.image` を変えるだけ）は行う。行わないと `ei-2f3240cb` の refCount が 0 にならず、段 7 ができない。
+5 本は旧 natsumi の住人のもので、実使用の合計は約 6.7 GiB（§2.3）。どの案でも、段 6 のエンジンの更新（detached のまま `spec.image` を変えるだけ）は行う。行わないと `ei-2f3240cb` の refCount が 0 にならず、段 8 ができない。**つまり 5 本は更新の対象である。** A を選ぶ（バックアップから外す）なら、更新でこの 5 本が壊れても戻せない危うさに本人が合意したことを、段 0a の前にこの PR のコメントに記録する。記録が無ければ B として扱う。
 
 | 案 | 中身 | よい点 | 気がかり |
 |---|---|---|---|
@@ -229,18 +229,28 @@ ADR 0009 項 6（156〜159 行）: **どれか 1 つでも通らなければ、�
 | 3 fraction | Alertmanager の route で `Watchdog` → receiver `deadmans-switch`（healthchecks.io）。Alertmanager 2 つと Prometheus 2 つは Running、`Watchdog` の規則は PrometheusRule `kube-prometheus-general.rules` にある。**外の Check が今 up か、通知先が生きているかは未確認**（外のサービスの画面にしかない。ネメシスはその鍵を持たない。Prometheus の proxy もふだんの身元では 403） | fleet-infra `infrastructure/kube-prometheus/README.md` 33・43 行、ADR 0004 21〜23 行、`kubectl -n monitoring get pods,prometheusrules` |
 | 3 ithaca | **生きていない。** CronJob `natsumi/nemesis-heartbeat` は `suspend: true`、`lastScheduleTime`・`lastSuccessfulTime` とも無い（`kubectl --context=ithaca -n natsumi get cronjob nemesis-heartbeat`、2026-12-24）。fleet-infra `apps/ithaca/identity/README.md`「入れる順番」は、解除の前に専用の Check・Secret・通知先・本人の確認が要るとし、手順 2 で「2026-12-23 時点で、ithaca から外への道は fraction とスイッチを共有し、そのまま jumelle から出る…別の道ができるまで、手順 2 以降には進まず停止のままにする」としている。同 151 行「この節の手順はまだどれも行っていない」 | 左のとおり |
 
-**このままでは 3 の ithaca の分が通らないので、本作業に入れない。** 合図係を動かすか、別の形で満たすか、条件を変えるかは、この計画の外で本人が決める（§10）。段 0a（バックアップ）は本番を変えないので、先に進めてよい［推測。ADR 0009 項 6 は「本作業」に入る条件を定めている］。
+**このままでは 3 の ithaca の分が通らないので、本作業に入れない。** 合図係を動かすか、別の形で満たすか、条件を変えるかは、この計画の外で本人が決める（§10）。段 0a（バックアップ）は**本番への書き**である（Snapshot・Backup・SystemBackup の CR を作り、replica のディスクとクラスタの外のバックアップ先を使う）。ボリュームのデータは変えず、止めもしないので、本作業の条件（ADR 0009 項 6）とは分け、段 0a だけの本人の一言で先に行う［推測。ADR 0009 項 6 は「本作業」に入る条件を定めている］。
 
-#### 段 0a. 全量バックアップ（1 日目、窓 A）🔑
+#### 段 0a. 全量バックアップ（1 日目、窓 A）🔑 ✋
 
-担当: ネメシス。窓 A（§8）を本人に頼み、渡されてから始める。
+担当: ネメシス。**本番への書き**（Snapshot・Backup・SystemBackup の CR を作る。replica のディスクと braque の NFS を使う）。ボリュームのデータは変えず、止めもしない。
+
+**本人の承認の範囲（段 0a だけ）**: 計画全体の承認とは別に、次の二つの一言を作業の場でもらう。それぞれ、その範囲より先には進まない。
+
+1. 「試行してよい」: 0a-1 の 1 本（`data-calendar-keeper-0`）の Snapshot と Backup を 1 つずつ作ってよい
+2. 「本体を進めてよい」: 0a-1 の結果を見せた後、0a-2〜0a-4 を進めてよい。対象（§3.2 の決定。案 A なら attached の 34 本、案 B なら 39 本）、名前（`lh1131-full-<8 桁>`）、SystemBackup（`disabled`）1 つ、下の閾値
+
+窓 A（§8）は、1 の一言をもらってから頼む。
 
 前に確かめる（読み取り）:
 
+- 段 1 の 1a・1b が合格している（§0.4）
 - BackupTarget `default` が available true
-- braque の `/export` の空き（前回は 9.1T）。**今の値は未確認**（ネメシスは braque に入れない。本人に聞くか、`access` で読みを申請する）
+- **replica のディスクの空き**: `kubectl --context=fraction -n longhorn-system get nodes.longhorn.io -o json | jq -r '.items[] | .metadata.name as $n | .status.diskStatus | to_entries[] | [$n, .key, .value.storageMaximum, .value.storageAvailable] | @tsv'`。どのディスクも `storageAvailable` が `storageMaximum` の 25% 以上で始める。2026-12-24 の値（GiB、最大 / 空き）: chirico 1832 / 1373、duchamp 1832 / 1715、oeilvert 250 / 250 と 1832 / 1470、pablo 1832 / 1818［事実］
+- **braque の NFS（`/backups/longhorn`）の空き**: ネメシスは読めない（braque に入れない）。本人が `df -h /export` を読んで作業の場に出す（前回は 9.1T）。**1 TiB 以上で始める**（今回の実使用の合計約 417.5 GiB の 2 倍を超える）
 - braque の NFS を使う CronJob の時間帯と重ねない。前回は UTC 05:44・07:53・09:03・20:30・21:00 ごろ（前回の手順書 §2.6、2026-10 の値）。**今の時間帯は未確認**で、当日に `kubectl --context=fraction get cronjob -A` で読み直す
-- 対象: §3.2 で本人が決めたもの（案 A なら attached の 34 本）。`$K get volumes.longhorn.io -o json | jq -r '.items[] | select(.status.state == "attached") | .metadata.name' > $D/0a/volumes.txt`（34 行）
+- 対象: §3.2 で本人が決めたもの。`$K get volumes.longhorn.io -o json | jq -r '.items[] | select(.status.state == "attached") | .metadata.name' > $D/0a/volumes.txt`（案 A なら 34 行）
+- **同じ名前のものが既にないか**（やり直しのとき）: 作る前に、毎回 `$K get snapshots.longhorn.io,backups.longhorn.io -o name | grep "$TAG-"` を読み、下の「既にあるものとの照らし合わせ」に従う
 
 ```sh
 TAG=lh1131-full
@@ -255,36 +265,59 @@ backup() { # <volume>
 # dry run: DRY=--dry-run=server snap <volume>; DRY=--dry-run=server backup <volume>
 ```
 
-（`${1:4:8}` はボリュームの名前の UUID の先頭 8 桁。39 本で重ならないことを確かめた［事実］。作るのは `create` で、`apply` は使わない。Backup の dry run は、同じ名前の Snapshot がまだ無いと webhook に断られうる［推測］ので、断られたら Snapshot を本物で作ってから Backup の dry run を流す。）
+（`${1:4:8}` はボリュームの名前の UUID の先頭 8 桁。39 本で重ならないことを確かめた［事実］。作るのは `create` で、`apply` は使わない。）
 
-1. 🔑 **形を確かめる**: いちばん小さい `data-calendar-keeper-0`（`pvc-29c27b73-…`）で、Snapshot と Backup を `--dry-run=server` で作れることを見る（**Backup の作成が Longhorn の webhook を通ることは、`kube-grant.md` 451 行で「実機で確かめること」に残っている**）。その後、本物を 1 本作る。Snapshot が `readyToUse: true`、Backup が `Completed`、`status.url` が `nfs://192.168.1.131:/backups/longhorn` の下、`$K get backupvolumes.longhorn.io` にそのボリュームが出る
-2. 🔑 小さいもの（大きい 6 本を除く 27 本。案 B・C なら detached も）の Snapshot をまとめて作り、全部 `readyToUse` になってから Backup を作る。全部 `Completed` を待つ
-3. 🔑 大きい 6 本を 1 本ずつ、snap → backup → `Completed` を待つ: Prometheus `-0`（`625c8825`）、`-1`（`99c35b80`）、Loki（`f05741e6`）、`natsumi/penelope`（`b55cc882`）、`fs/data`（`1d94c3ed`）、`fs/h2`（`c4944b75`）
-4. 🔑 全部 `Completed` の後、SystemBackup を作る:
+**既にあるものとの照らし合わせ**（`create` の前に毎回）:
+
+| 既にあるもの | 扱い |
+|---|---|
+| 無い | 作る |
+| Snapshot があり、`spec.volume` が同じボリューム、`readyToUse: true` | 作らずに次（Backup）へ |
+| Backup があり、`spec.snapshotName` とラベル `backup-volume` が合い、`status.state` が `Completed` | 作らずに次のボリュームへ |
+| Backup があり、`InProgress`・`Pending` | 作らずに待つ |
+| 中身が合わない、`readyToUse: false` のまま、`Error` | **止める**。消す権限は無く（§3 の 12）、別の名前で作り直すことも計画外 |
+
+0a-1. 🔑 **試行の 1 本**（一言 1 の範囲）: いちばん小さい `data-calendar-keeper-0`（`pvc-29c27b73-…`）で
+
+   1. `DRY=--dry-run=server snap pvc-29c27b73-984a-4e28-8af8-9d6014ba174e` が通る
+   2. 本物の Snapshot を作り、`readyToUse: true` を待つ（5 分まで）
+   3. `DRY=--dry-run=server backup pvc-29c27b73-…` が通る（**Backup の作成が Longhorn の webhook を通ることは、`kube-grant.md` 451 行で「実機で確かめること」に残っている**）
+   4. 本物の Backup を作り、`Completed` を待つ。`status.url` が `nfs://192.168.1.131:/backups/longhorn` の下、`$K get backupvolumes.longhorn.io` にそのボリュームが出る
+   5. 結果を作業の場に出して止まる。一言 2 を待つ
+
+0a-2. 🔑 小さいもの（大きい 6 本を除く 27 本。案 B・C なら detached も）の Snapshot を 1 本ずつ作り（dry run → 本物）、全部 `readyToUse` になってから Backup を 1 本ずつ作る（dry run → 本物）。全部 `Completed` を待つ
+0a-3. 🔑 大きい 6 本を 1 本ずつ、snap → backup → `Completed` を待つ（それぞれ dry run を先に）: Prometheus `-0`（`625c8825`）、`-1`（`99c35b80`）、Loki（`f05741e6`）、`natsumi/penelope`（`b55cc882`）、`fs/data`（`1d94c3ed`）、`fs/h2`（`c4944b75`）
+0a-4. 🔑 全部 `Completed` の後、SystemBackup を作る:
 
    ```sh
+   printf '{"apiVersion":"longhorn.io/v1beta2","kind":"SystemBackup","metadata":{"name":"%s","namespace":"longhorn-system"},"spec":{"volumeBackupPolicy":"disabled"}}\n' \
+     "$TAG" | $KM create -f - --dry-run=server
    printf '{"apiVersion":"longhorn.io/v1beta2","kind":"SystemBackup","metadata":{"name":"%s","namespace":"longhorn-system"},"spec":{"volumeBackupPolicy":"disabled"}}\n' \
      "$TAG" | $KM create -f -
    $K get systembackups.longhorn.io $TAG   # STATE Ready、VERSION v1.13.0
    ```
 
-5. 窓を閉じる前に Setting 2 つを読み（§3.3）、本人に「段 0a 終わり、閉じてよい」と知らせる
+0a-5. 窓を閉じる前に Setting 2 つを読み（§3.3）、作った数（Snapshot・Backup・SystemBackup）とディスクの空きを作業の場に出し、本人に「段 0a 終わり、閉じてよい」と知らせる
 
 見込み［推測］: 前回の全量は約 292 GiB に約 4 時間 15 分（約 22 MB/s）。同じ速さなら今の約 417.5 GiB で約 5.4 時間。`backup-concurrent-limit` は 2。
 
-止めどころ:
+止めどころ（どれも、次を作らずに止め、作業の場に出して本人に知らせる）:
 
-- 1 で dry run が断られた、または本物が `Error` になった → 止める（`status.error` を記録して本人に出す）。Backup が作れなければ段 0 が通らないので、本作業に入らない
-- バックアップの間に degraded・faulted・replica の `error` が `lh-watch.sh` に出た → 次を作らずに止める
-- 窓の期限までに作り終えないとき: 作り終えたものは Longhorn が続けて処理する（Backup の処理は Longhorn の controller が行い、窓は要らない）［推測］。残りは窓をもう一度頼む。期限を越えて当てにしない
+- **予期しない拒否**: dry run でも本物でも、断られたら必ず止める。「断られたら別の形で作る」ことはしない。`status.error`・拒否の文をそのまま記録する。Backup が作れなければ段 0 が通らないので、本作業に入らない
+- 本物が `Error` になった、Snapshot が 5 分で `readyToUse` にならない
+- **ディスクの空き**: 1 本作るごとに読み直し、どれかのディスクの `storageAvailable` が `storageMaximum` の 20% を下回った
+- **braque の空き**: 0a-3 の大きい 1 本ごとに本人に読んでもらい、500 GiB を下回った。BackupTarget が available でなくなった
+- バックアップの間に degraded・faulted・replica の `error` が `lh-watch.sh` に出た
+- 既にあるものとの照らし合わせで「止める」に当たった
+- 窓の期限までに作り終えないとき: 作り終えたもの（`create` が通ったもの）は Longhorn が続けて処理する（Backup の処理は Longhorn の controller が行い、窓は要らない）［推測］。残りは窓をもう一度頼み、照らし合わせから再開する。期限を越えて当てにしない
 
-切り戻し: 何も変わらない（ボリュームは止まらない）。作った Snapshot・Backup は消さない（ネメシスには消す権限が無い。§3 の 12）。スナップショットはその後の書き換えの分だけ replica のディスクを使う。
+切り戻し: ボリュームのデータは変わらず、止まらない。ただし作った Snapshot・Backup・SystemBackup は残る（ネメシスには消す権限が無い。§3 の 12）。スナップショットはその後の書き換えの分だけ replica のディスクを使い続け、Backup は braque の NFS を使い続ける。消すかは本人が決める（§10）。
 
 #### 段 0b. 当日の 3 つ（2 日目の最初、窓 B の始め）
 
 1. **etcd**（本人）: `porkadot etcd backup --config ./porkadot.yaml` を本人の端末で流し、スナップショットがクラスタの外にあることを作業の場に知らせる（ファイル名と時刻）。sandbox には持ち込まない（ADR 0009 160 行）。ネメシスは本人の知らせで確かめる
 2. **dead man's switch**（本人とネメシス）: 本人が外のサービスの画面で、fraction の Check と ithaca の Check が up で、通知先が生きていることを見る。ネメシスは ithaca の CronJob `nemesis-heartbeat` の `suspend` が false で、`lastSuccessfulTime` が 10 分以内であることを読む（`kubectl --context=ithaca -n natsumi get cronjob nemesis-heartbeat`）
-3. 🔑 **Longhorn の差分のバックアップ**（ネメシス）: 窓 B（§8）を受けてから、段 0a と同じ形で `TAG=lh1131-pre` の Snapshot・Backup（同じ対象）と SystemBackup を取る。前回の 2 回目の差分は 16 本で約 6 分だった。全部 `Completed`、SystemBackup が `Ready`
+3. 🔑 **Longhorn の差分のバックアップ**（ネメシス）: 本番への書き。窓 B（§8）を受けてから、段 0a と同じ形（1 本ずつ dry run → 本物、既にあるものとの照らし合わせ、ディスクと braque の空きの閾値、予期しない拒否で止める）で `TAG=lh1131-pre` の Snapshot・Backup（段 0a と同じ対象）と SystemBackup を取る。前回の 2 回目の差分は 16 本で約 6 分だった。全部 `Completed`、SystemBackup が `Ready`
 4. **段 1 の結果**: §4 段 1 の合格がこの PR か作業の場に記録されている
 5. **読み直し**（ネメシス）:
 
@@ -310,52 +343,64 @@ backup() { # <volume>
 
 止めどころ: 1〜5 のどれかが通らない → 本作業に入らない。窓 B は本人に閉じてもらう（差分のバックアップは残す）。
 
-切り戻し: 何も変わっていない。
+切り戻し: ボリュームのデータは変わっていない。3 で作った Snapshot・Backup・SystemBackup は残る（段 0a と同じ）。
 
-### 段 1. ペネロペの検証と、`longhorn-maint` の確認（段 0a の後、2 日目より前）
+### 段 1. ペネロペの検証と、`longhorn-maint` の権限の判定（段 0a の前）
 
-担当: ペネロペ。結果をこの PR のコメント（または作業の場）に残す。**これが通るまで段 2 以降に入らない。**
+担当: ペネロペ。結果をこの PR のコメント（または作業の場）に残す。**1a と 1b が合格するまで、段 0a にも段 2 以降にも入らない。**
 
-#### 1a. `penelope-lab` での V1 iSCSI の検証（本番のストレージは使わない）
+#### 1a. 隔離した VM での V1 iSCSI の検証（本番のストレージは使わない）
 
 確かめたいこと: v1.13.1 の NetworkPolicy（`instance-manager` に 3260 の規則が無い）の下で、V1 のボリュームの iSCSI が通ること。上流は「initiator は target と同じノードにあり、NetworkPolicy はノード自身からの通信を常に許すので、既定の構成は影響を受けない」とし、送信元を書き換える CNI では attach できなくなりうる、とする（リリースノート Breaking Changes、Important Notes）。本番の CNI は cnidaria で、前回の手順書 §5.2 は「cnidaria ではノードから同じノードの Pod への通信に ingress の policy をかけない（cnidaria-cni の README「A node reaching a pod on itself」）」とし、1.12.1（3260 の規則なし）のとき本番で pvcheck と Prometheus の別ノードへの attach が通った（`results/upgrade-1.12-1.13/1.12.1.md` §7・§8.1）［事実］。今の cnidaria v0.1.3 で同じかを、検証で確かめる。
 
 検証の環境に要ること（結果を本番に当てはめるため）:
 
+- **隔離した VM** に作る（ペネロペの VM の置き場。`penelope-lab` の名前空間の中には作らない。`penelope-lab` に PVC を作ると本番の Longhorn を使うため）
+- 使うのは**合成データ**だけ。本番のボリュームの中身を持ち込まない
+- バックアップ先は**検証専用**（VM の中の NFS など）。本番の braque の `/backups/longhorn` を使わない
 - Longhorn v1.13.1 を fleet-infra の main と同じ manifest（`infrastructure/longhorn/base` か prod の render）で入れる
-- CNI が本番と同じ cnidaria v0.1.3 で、NetworkPolicy を enforce している。違う CNI なら、その結果は本番の根拠にしない
+- CNI が本番と同じ cnidaria v0.1.3 で、NetworkPolicy を enforce している
 - V1 data engine、frontend `blockdev`、ノード 2 台以上
 
 確かめる項目（合格の基準）:
 
 | # | 項目 | 合格 |
 |---|---|---|
-| 1 | `instance-manager` の NetworkPolicy | 3260 の規則が無い（本番の render と同じ） |
-| 2 | 新規の attach | 新しい PVC を作り、ノード X の Pod でアタッチし、書いた中身の md5 が合う。iSCSI のセッションの portal がそのノードの instance-manager の IP |
+| 1 | `instance-manager` の NetworkPolicy | 3260 の規則が無い。**本番の render の `instance-manager` と同じ中身**（`diff` が空） |
+| 2 | 新しい attach | 新しい PVC を作り、ノード X の Pod でアタッチし、書いた中身の md5 が合う。iSCSI のセッションの portal がそのノードの instance-manager の IP |
 | 3 | 別ノードへの再 attach | Pod をノード Y に移し、detach → attach が 5 分以内に終わり、md5 が合う |
-| 4 | 退避と復元 | バックアップを取り、新しいボリュームへ restore し、md5 が合う |
+| 4 | 退避と復元 | 専用のバックアップ先にバックアップを取り、新しいボリュームへ restore し、md5 が合う |
 | 5（望ましい） | 1.13.0 からの更新 | 1.13.0（3260 の規則あり）でアタッチしたままのボリュームが、1.13.1 に上げた後も I/O を続け、live upgrade（`engine-upgrade.sh`）が通る |
 
-検証の環境をどこに作るか（`penelope-lab` の中の VM か、ほかか）は、ペネロペが決めて結果に書く。`penelope-lab` に PVC を作ると本番の Longhorn を使うので、それは使わない（方針）。
+1a の止めどころ: CNI が cnidaria v0.1.3 でない、または NetworkPolicy が本番の render と違う（**Policy の不一致**）→ その結果は本番の根拠にしない（不合格と同じ扱い）。2〜4 のどれかが不合格 → 段 0a・段 2 以降に入らない。3260 の規則を足す・`v1DataEngineInitiatorSourceCIDRs` 相当の NetworkPolicy を別に置く、などは計画の外で、計画を直す。
 
-#### 1b. `longhorn-maint` の確認（本番を変えない範囲。ペネロペの窓 P）
+#### 1b. `longhorn-maint` の権限の判定（本番には書かない。ペネロペの窓 P）
 
-すべて `--dry-run=server` か読みで行う。
+**実物には触れない。** 権限は `kubectl auth can-i`（SelfSubjectAccessReview）で判定し、作成と patch の形は `--dry-run=server` で見る。Secret などの実物を GET することはしない（GET には dry run が無い）。
 
-| # | 操作 | 期待 |
-|---|---|---|
-| 1 | 全 39 本の Volume の `spec.image` を今の値（v1.13.0）に patch（dry run） | 通る（床と webhook）。今の版では値が変わらない確かめにとどまる |
-| 2 | Snapshot・Backup・SystemBackup（`disabled`）の作成（dry run） | 通る。**Backup は `kube-grant.md` 451 行で未確認** |
-| 3 | SystemBackup（`always`）の作成（dry run） | 断られる |
-| 4 | `ei-2f3240cb` の削除（dry run） | 断られる（使用中で既定。`kube-grant.md` 452 行で未確認） |
-| 5 | Secret の読み、レプリカ数の変更（dry run） | 断られる |
-| 6 | 2 つの Setting | 読むだけ。値がふだん（5、block-if-contains-last-replica） |
+| # | 確かめ | 方法 | 期待 |
+|---|---|---|---|
+| 1 | Volume の patch の権限 | `can-i patch volumes.longhorn.io` | yes |
+| 2 | Volume の `spec.image` を**今と同じ値**で patch | `kubectl patch volumes.longhorn.io <v> --type=merge -p '{"spec":{"image":"<今の値>"}}' --dry-run=server`（全 39 本）。**`engine-upgrade.sh` は同じ値を 50〜51 行で断るので使わない** | 通る。これは床と webhook が同値の patch を通すことの確かめにとどまり、**版を変える patch が通ることの確かめではない**（それは段 6 の 0 の dry run で行う） |
+| 3 | Snapshot・SystemBackup（`disabled`）の作成 | `create --dry-run=server` | 通る |
+| 4 | SystemBackup（`always`）の作成 | `create --dry-run=server` | 断られる（Admission） |
+| 5 | Backup の作成 | `can-i create backups.longhorn.io` | yes（形の確かめは、Snapshot が要るので段 0a の試行で行う） |
+| 6 | `ei-2f3240cb` の削除 | `delete --dry-run=server` | 断られる（使用中で既定。`kube-grant.md` 452 行で未確認） |
+| 7 | Secret の読み | `can-i get secrets`、`can-i list secrets` | no |
+| 8 | レプリカ数の変更 | `kubectl patch volumes.longhorn.io <v> --type=merge -p '{"spec":{"numberOfReplicas":<今と違う値>}}' --dry-run=server` | 断られる |
+| 9 | 2 つの Setting | 読むだけ | ふだんの値（5、block-if-contains-last-replica） |
 
 窓 P を閉じた後、本人が `penelope-grant --agent penelope list` で閉じたことを見る。
 
-止めどころ: 1a の 2〜4 のどれかが不合格、または 1b の 1・2 が断られた → 段 2 以降に入らない。1a が不合格なら、3260 の規則を足す・`v1DataEngineInitiatorSourceCIDRs` 相当の NetworkPolicy を別に置く、などは計画の外で、計画を直す。
+1b の止めどころ（どれも段 0a・段 2 以降に入らない）:
 
-切り戻し: 本番は変わっていない。
+- 通るはずのもの（1・2・3・5）が断られた
+- **断られるはずのもの（4・6・7・8）が通った**
+- 断られたが、理由が期待と違う（403 でなく 401・500、Admission でなく RBAC、など）
+- 判定できない（タイムアウト、文が読めない）
+- Setting がふだんの値でない
+
+切り戻し: 本番には書いていない。
 
 ### 段 2. Argo CD の差分を読む（読むだけ）
 
@@ -366,7 +411,7 @@ A="kubectl --context=fraction -n argocd get application longhorn -o json"
 $A | jq '{sync:.status.sync.status, rev:.status.sync.revision, health:.status.health.status, cond:.status.conditions, op:.operation, phase:.status.operationState.phase}'
 $A | jq -r '.status.resources[] | select(.status != "Synced") | .kind + "/" + .name' | sort > $D/outofsync.txt
 $A | jq '[.status.resources[] | select(.requiresPruning == true)] | length'
-gh api repos/yuanying/fleet-infra/commits/main --jq .sha
+SHA=$(gh api repos/yuanying/fleet-infra/commits/main --jq .sha); echo "$SHA" | tee $D/sha.txt
 git clone -q --filter=blob:none https://github.com/yuanying/fleet-infra.git /tmp/fleet-infra-lh1131   # 読むためだけの clone
 git -C /tmp/fleet-infra-lh1131 log --oneline ef204fe..HEAD -- infrastructure/longhorn   # 何も出ないこと
 kubectl kustomize /tmp/fleet-infra-lh1131/infrastructure/longhorn/prod > $D/lh-prod.yaml           # §1.2 の確かめを流し直す
@@ -401,28 +446,54 @@ kubectl --context=fraction <本人の書きの身元> -n monitoring patch promet
 
 止めどころ（ネメシスが読む）: 2 つの Pod が消え、`pvc-625c8825-…`・`pvc-99c35b80-…` が detached になる。数分で detached にならなければ止める。止めた時刻と detached の時刻を記録する。
 
-切り戻し: 本人が `replicas` を 2 に戻す（段 8 の 1 と同じ）。
+**監視を止める時間の上限**: 段 3 で止めてから段 7 の 1 で戻すまで、**90 分**を上限とする（見込みは段 4〜6 で 60 分前後）。
+
+- 60 分を過ぎたら、ネメシスは作業の場に残りの見込みを出す
+- 90 分に届きそうなとき、または途中で止まったとき（§5）は、次の Volume に進まずに止まり、本人に「Prometheus を今戻すか、続けるか」を聞く。本人が決める
+- Prometheus の 2 本（段 6 の 6・7）の更新が済んでいれば、段 7 の 1 を先に行って監視を戻せる［推測。2 本は detached のまま更新するので、戻すと v1.13.1 のエンジンでアタッチされる］。済んでいなければ、v1.13.0 のエンジンのまま戻すことになり、§3.1 の危うさ（replica 1 の faulted）を本人が承知して決める
+
+切り戻し: 本人が `replicas` を 2 に戻す（段 7 の 1 と同じ）。
 
 ### 段 4. Application `longhorn` の manual sync ✋
 
 担当: ネメシス（ふだんの権限）。
 
-1. 直前に段 2 の最初の 3 行を読み直す。**`ComparisonError` のとき、`operation` が残っているとき、phase が Running のときは sync しない**
-2. 書けるかを確かめる（dry run）、その後に sync を頼む:
+**main を止める合意**: sync で指定できる revision は `main` だけ（下の床）なので、段 2 で読んだ後に fleet-infra の main が進むと、読んでいない中身が入りうる。そこで、**段 2 の始めから段 8 の終わりまで、fleet-infra の main にマージしない**ことを、本人と（マージできる）住人に作業の場で合意してもらい、合意を記録してから段 2 に入る。合意が無ければ段 2 に入らない。
+
+1. **実際の patch の直前に照らし直す**（段 2 から時間が経っているため）:
 
    ```sh
-   P='{"operation":{"initiatedBy":{"username":"nemesis"},"sync":{"revision":"main"}}}'
+   gh api repos/yuanying/fleet-infra/commits/main --jq .sha            # 段 2 の SHA（$SHA）と同じ
+   A="kubectl --context=fraction -n argocd get application longhorn -o json"
+   $A > $D/app-pre-sync.json
+   jq '{sync:.status.sync.status, rev:.status.sync.revision, health:.status.health.status, cond:.status.conditions, op:.operation, phase:.status.operationState.phase, rv:.metadata.resourceVersion}' $D/app-pre-sync.json
+   jq -r '.status.resources[] | select(.status != "Synced") | .kind + "/" + .name' $D/app-pre-sync.json | sort | diff - $D/outofsync.txt   # 空
+   jq '[.status.resources[] | select(.requiresPruning == true)] | length' $D/app-pre-sync.json       # 0
+   ```
+
+   合格: main の HEAD と `sync.revision` がどちらも `$SHA`、OutOfSync の集合が段 2 と同じ、`requiresPruning` 0、`operation` が無い、phase が Running でない、`ComparisonError` などが無い。**どれかが違えば sync しない**（止める）。
+
+2. **resourceVersion を条件にして** sync を頼む。直前に別の operation が入って Application が変わっていれば、API サーバーが Conflict で断る:
+
+   ```sh
+   RV=$(jq -r .metadata.resourceVersion $D/app-pre-sync.json)
+   P=$(jq -nc --arg rv "$RV" '{metadata:{resourceVersion:$rv},operation:{initiatedBy:{username:"nemesis"},sync:{revision:"main"}}}')
    kubectl --context=fraction -n argocd patch application longhorn --type=merge -p "$P" --dry-run=server -o name
-   date -u +%FT%TZ
+   T0=$(date -u +%FT%TZ); echo "$T0"
    kubectl --context=fraction -n argocd patch application longhorn --type=merge -p "$P"
    ```
 
    - revision は `main`（`targetRevision`）。床 `natsumi-penelope-argocd-sync` は revision を空か `targetRevision` に限り、source・sources・manifests・revisions を断る（fleet-infra `apps/penelope/penelope/operate/floor.yaml` 184〜195 行）［事実］
-3. 終わるまで読む（`phase` が Succeeded、`sync.status` が Synced、`sync.revision` が段 2 の SHA）:
+   - patch に `metadata.resourceVersion` を入れると、それが今の値と違うときに API サーバーは Conflict（409）で断る［事実。Kubernetes の楽観的な並行制御］。床がこの欄を断らないかは **未確認**なので、dry run で見る。dry run が断られたら止める（resourceVersion を外して流すことはしない）
+   - Application の status は controller がたびたび書くので、照らし直しから patch までの間に resourceVersion が変わって Conflict になることがある。そのときは 1 からやり直す（3 回まで）。3 回続いたら止める
+
+3. **今回の operation だったことを確かめる**（`phase` が Succeeded まで読む）:
 
    ```sh
-   watch -n5 "kubectl --context=fraction -n argocd get application longhorn -o json | jq -c '{phase:.status.operationState.phase,msg:.status.operationState.message,sync:.status.sync.status,rev:.status.sync.revision,health:.status.health.status}'"
+   watch -n5 "kubectl --context=fraction -n argocd get application longhorn -o json | jq -c '{phase:.status.operationState.phase,start:.status.operationState.startedAt,by:.status.operationState.operation.initiatedBy.username,applied:.status.operationState.syncResult.revision,msg:.status.operationState.message,sync:.status.sync.status,rev:.status.sync.revision,health:.status.health.status}'"
    ```
+
+   合格: `phase` Succeeded、`startedAt` が `$T0` 以後、`initiatedBy.username` が `nemesis`、**`syncResult.revision`（実際に入った revision）が `$SHA`**、`sync.status` Synced、`sync.revision` が `$SHA`。どれかが違えば止める（入ったものを §1.2 の差分と照らし、本人に出す）。
 
 **prune の扱い**:
 
@@ -486,11 +557,22 @@ KUBECTL="kubectl --context=fraction" $T/lh-state.sh $D/after-sync
 
    1 本でも NG なら止める（床か webhook が断った。Volume の欄の変化の疑い）。
 
-1. 順に 1 本ずつ流す:
+1. 順に 1 本ずつ流す。**失敗を `tee` で隠さない**（パイプの最後の終了コードだけを見ない）:
 
    ```sh
-   $T/engine-upgrade.sh <volume> $EI --dry-run && $T/engine-upgrade.sh <volume> $EI | tee -a $D/engine-upgrade.log
+   set -o pipefail
+   eu() {  # <volume>
+     $T/engine-upgrade.sh "$1" $EI --dry-run >> $D/engine-upgrade.log 2>&1; rc=$?
+     [ $rc -eq 0 ] || { echo "STOP dry-run $1 rc=$rc"; tail -n 5 $D/engine-upgrade.log; return $rc; }
+     $T/engine-upgrade.sh "$1" $EI >> $D/engine-upgrade.log 2>&1; rc=$?
+     tail -n 3 $D/engine-upgrade.log
+     [ $rc -eq 0 ] || echo "STOP $1 rc=$rc"
+     return $rc
+   }
+   eu <volume>
    ```
+
+   `rc` が 0 でなければ、出力の見え方にかかわらず止める。
 
 | # | ボリューム | 名前空間/PVC | 状態・注 |
 |---|---|---|---|
@@ -531,11 +613,11 @@ KUBECTL="kubectl --context=fraction" $T/lh-state.sh $D/after-sync
 | 35 | `pvc-c6fbd833-21ba-42db-8d6e-1093481307f2` | fs/sites | chirico。古い形式の名前のエンジン。`sites-2`（`www.fraction.jp`） |
 | 36 | `pvc-1d94c3ed-6b77-4077-83c1-cea28fb76628` | fs/data | oeilvert。古い形式の名前のエンジン |
 | 37 | `pvc-c4944b75-7ed0-4cf4-adce-bb5723993ff8` | fs/h2 | chirico。300 GiB。`aphrael-2`・`comics-2` の NFS |
-| 38 | `pvc-5881192c-8fac-4482-af9a-3da2f791b5d1` | natsumi/penelope-memory | duchamp。**ペネロペの家**（`penelope-0`） |
+| 38 | `pvc-5881192c-8fac-4482-af9a-3da2f791b5d1` | natsumi/penelope-memory | duchamp。**ペネロペの家**（`penelope-0`）。この後、ペネロペが応えるまで 39 に進まない |
 | 39 | `pvc-b55cc882-527c-4978-88d5-e40def772926` | **natsumi/penelope** | duchamp。80 GiB。**ペネロペの家。最後** |
 
 - 9〜34 は実使用の小さい順（2026-12-24）
-- 38・39 の前に、ペネロペに作業の場で知らせる。ペネロペの家の 2 本の間はペネロペの返事を待たない（止まりうるので）。見張りは §6
+- 38 の前に、ペネロペに作業の場で知らせる。**38 が終わって確かめが通った後、39 を始める前に、ペネロペが作業の場で応えることを確かめる。** 応えが無ければ 39 に進まずに止める（§6）。返事を待たずに進む例外は置かない
 - 前回の本番では 1 本 5〜7 秒、確かめを含めて 1 本 15〜30 秒だった（前回の記録 §8.2）
 
 1 本ごとに確かめる（合格したら次へ）:
@@ -546,7 +628,7 @@ KUBECTL="kubectl --context=fraction" $T/lh-state.sh $D/after-sync
 - そのボリュームを使う Pod の UID と restartCount が前と同じ。その名前空間に `FailedAttachVolume`・`FailedMount` が出ていない
 - `lh-watch.sh` にそのボリュームの degraded・faulted、replica の `error` が出ていない。`probe.log` に `FAIL` が増えていない
 - 35 の後は `https://www.fraction.jp/` が 200、37 の後は `aphrael`・`comics-webdav`・`fs` の Pod が Running で restartCount が同じ
-- 38・39 の後は `penelope-0` が Ready で restartCount が同じ。その後にペネロペが作業の場で応える
+- 38・39 の後は `penelope-0` が Ready で restartCount が同じ。38 の後はペネロペの応えを待つ（上）
 - Longhorn を使わない Pod の以前からの再起動（braque の NFS の `movies` など）は、止める理由にしない（前回の記録 §8.2。記録して続ける）
 - ノードの iSCSI のセッションは見ない（ssh を持たない）。前回の手順書 §4.10 の「セッションの数が前と同じ」の代わりに、上の attach の失敗と Pod の再起動で見る。ノードを読む必要が出たら §0.2
 
@@ -554,25 +636,7 @@ KUBECTL="kubectl --context=fraction" $T/lh-state.sh $D/after-sync
 
 切り戻し: エンジンを v1.13.0 に戻すことはしない（`spec.image` を古い版に戻すことを断る検査は見当たらない、とされる（`kube-grant.md` 318 行）が、試していない。計画外）。止まったボリュームはそのまま、本人の判断を待つ。
 
-### 段 7. 古い EngineImage を消す 🔑 ✋
-
-担当: ネメシス。
-
-```sh
-$K get engineimages.longhorn.io                       # ei-2f3240cb の REFCOUNT が 0
-$K get volumes.longhorn.io -o json | jq --arg ei "$EI" '[.items[] | select(.status.currentImage != $ei or .spec.image != $ei)] | length'   # 0
-$KM delete engineimages.longhorn.io ei-2f3240cb --dry-run=server
-$KM delete engineimages.longhorn.io ei-2f3240cb
-```
-
-- 消すと DaemonSet `engine-image-ei-2f3240cb` とその Pod も消える（前回の記録 §9）
-- 未使用の EngineImage の削除が webhook を通ることは `kube-grant.md` 451 行で未確認。dry run で確かめてから消す
-
-止めどころ: refCount が 0 でない、または dry run が断られた → 消さずに止める（消さなくても動作には響かない［推測］。残すかは本人が決める）。
-
-切り戻し: 消した EngineImage を作り直すことは `longhorn-maint` ではできない（`kube-grant.md` 311 行）。refCount 0 を確かめてから消すので、要らない見込み。
-
-### 段 8. Prometheus の再開、完了の確認、記録
+### 段 7. Prometheus の再開と、完了の確認
 
 1. ✋ 本人が Prometheus の `replicas` を 2 に戻す。ネメシスが、2 つの Pod が Running・Ready、2 本のボリュームが v1.13.1 のエンジン・v1.13.1 の instance-manager で attached healthy であることを読む
    - これが、本番で新しい NetworkPolicy の下で V1 のボリュームが新しくアタッチされる、計画の中で最初の確かな場面になる（段 5 の 10 で、ほかに作り直された Pod が無ければ）［推測］。`FailedAttachVolume` が出たら §5 で止める
@@ -588,9 +652,9 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 
    | # | 確認 | 合格 |
    |---|---|---|
-   | 1 | 版 | `current-longhorn-version` v1.13.1。EngineImage は v1.13.1 のものだけ |
+   | 1 | 版 | `current-longhorn-version` v1.13.1。`ei-2f3240cb` の refCount が 0（消すのは段 8） |
    | 2 | ボリューム | 39 本とも `status.currentImage` が v1.13.1。attached 34 が healthy、detached は旧 natsumi の 5 本だけ |
-   | 3 | replica | 各ボリュームの running の replica の数が `numberOfReplicas`。`failedAt` 0、orphan 0 |
+   | 3 | replica | **attached のボリューム**は、running の replica の数が `numberOfReplicas`。**detached のボリューム**（旧 natsumi の 5 本）は replica が running にならないので、Replica の CR の数が `numberOfReplicas`、どれにも `failedAt` が無く、`spec.image` が v1.13.1 であることで見る。orphan 0 |
    | 4 | CRD | 28 個、`storedVersions` は `v1beta2` だけ |
    | 5 | 設定 | `settings.tsv` の差分が、版の入ったイメージの名前と、版が足した設定だけ。**2 つの Setting がふだんの値（5、block-if-contains-last-replica）** |
    | 6 | instance-manager | v1.13.1 の 4 つが running。v1.13.0 のものは、エンジンが残るものだけ running（前回と同じ形）。`error`・`unknown` のものが無い |
@@ -600,12 +664,34 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
    | 10 | 監視 | `probe.log`・`watch.log` の `FAIL`・degraded・faulted・`error` の数と時刻。Loki の規則の知らせに作業の外の critical が無い |
    | 11 | ノード | 8 台 Ready、Longhorn のノード 4 台が Ready・schedulable |
 
-3. 窓 B を閉じてもらう: Setting 2 つを読み直して作業の場に出し、本人に「作業終わり、閉じてよい」と知らせる。本人が `penelope-grant revoke --kube longhorn-maint --to nemesis` で閉じ、「閉じた」を見る
-4. 記録（§9）。`lh-watch.sh` と probe を止める
-
-止めどころ: 2 の合格しない項目 → 記録して本人に出す（完了としない）。
+止めどころ: 1 で Prometheus がアタッチできない、2 の合格しない項目 → 段 8 に進まず、記録して本人に出す（完了としない）。
 
 切り戻し: §7。
+
+### 段 8. 古い EngineImage を消し、窓を閉じる 🔑 ✋（最後の独立した段）
+
+担当: ネメシス。段 7 が合格し、監視が戻ってから行う。この段だけが失敗しても、監視は止まらない。
+
+```sh
+$K get engineimages.longhorn.io                       # ei-2f3240cb の REFCOUNT が 0
+$K get volumes.longhorn.io -o json | jq --arg ei "$EI" '[.items[] | select(.status.currentImage != $ei or .spec.image != $ei)] | length'   # 0
+$KM delete engineimages.longhorn.io ei-2f3240cb --dry-run=server
+$KM delete engineimages.longhorn.io ei-2f3240cb
+```
+
+- 消すと DaemonSet `engine-image-ei-2f3240cb` とその Pod も消える（前回の記録 §9）
+- 未使用の EngineImage の削除が webhook を通ることは `kube-grant.md` 451 行で未確認。dry run で確かめてから消す
+
+止めどころ: refCount が 0 でない、または dry run が断られた → 消さずに止める（消さなくても動作には響かない［推測］。残すかは本人が決める）。消した後に `$K get engineimages.longhorn.io` が v1.13.1 のものだけであることを読む。
+
+切り戻し: 消した EngineImage を作り直すことは `longhorn-maint` ではできない（`kube-grant.md` 311 行）。refCount 0 を確かめてから消すので、要らない見込み。
+
+最後に:
+
+1. 窓 B を閉じてもらう: Setting 2 つを読み直して作業の場に出し、本人に「作業終わり、閉じてよい」と知らせる。本人が `penelope-grant revoke --kube longhorn-maint --to nemesis` で閉じ、「閉じた」を見る
+2. 記録（§9）。`lh-watch.sh` と probe を止める
+
+段 8 で止まったときも、窓 B は閉じてもらう（消さなかった EngineImage は残してよい）。
 
 ## 5. 止める条件
 
@@ -618,7 +704,9 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 | **degraded のまま戻らない** | degraded が 10 分を超える、rebuild が進まない（replica が `error` のまま、`failedAt` が付いたまま） |
 | **更新が止まる** | sync が 10 分で Succeeded にならない、rollout が 10 分で終わらない、CrashLoopBackOff、新しい EngineImage が `deployed` にならない、instance-manager が `running` にならない、`engine-upgrade.sh` が rc 2、`longhorn-global-manager` が 1 つも載らない |
 | **attach が通らない（3260 の削除）** | `FailedAttachVolume`・`FailedMount`、Pod が `ContainerCreating` のまま 5 分、longhorn-manager・csi-plugin・instance-manager のログに iSCSI の login の失敗・`connection timed out`。NetworkPolicy を足す・消すのは計画外 |
-| **バックアップが取れない** | 段 0 の Backup・SystemBackup が `Error`、dry run が断られる |
+| **バックアップが取れない** | 段 0 の Backup・SystemBackup が `Error`、dry run が断られる（予期しない拒否はすべて止める）、ディスクの空きが 20% を下回る、braque の空きが 500 GiB を下回る |
+| **監視を止める時間** | 段 3 から 90 分に届きそう（§4 段 3） |
+| **revision が違う** | 段 4 の照らし直しが合わない、Conflict が 3 回続く、`syncResult.revision` が段 2 の SHA と違う、main を止める合意が破られた |
 | **想定外の再起動** | Longhorn を使う Pod の restartCount が増えた、UID が変わった（前回の手順書 §9.8 の古い remount の要求で消され、Running に戻るものは記録して続ける） |
 | **差分が違う** | 段 2 の期待と違う。sync の後に OutOfSync が残る |
 | **ペネロペが止まった** | §6 |
@@ -629,7 +717,7 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 
 ペネロペ（`natsumi/penelope-0`、duchamp）は fraction にいて、作業の中で止まりうる（特に段 6 の 38・39、duchamp の instance-manager の入れ替わり）。ADR 0009 175 行: その間のネメシスの見張りは本人が受ける。
 
-止まったとみなす: Pod が Ready でない、restartCount が増えた、作業の場で 10 分以上返事が無い（段 6 の 38・39 の間を除く）。
+止まったとみなす: Pod が Ready でない、restartCount が増えた、作業の場で 10 分以上返事が無い。段 6 の 38 の後は、ペネロペが応えるまで 39 に進まない（例外は置かない）。
 
 **ネメシスの手は止める側だけ**:
 
@@ -644,11 +732,12 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 
 | どこまで進んだか | 戻せるか | 戻し方 |
 |---|---|---|
-| 段 0a〜段 2 | 戻す必要が無い | 何も変わっていない。バックアップ・スナップショットは残す |
+| 段 1・段 2 | 戻す必要が無い | 本番に書いていない |
+| 段 0a・段 0b の 3 | ボリュームのデータは変わっていない | 作った Snapshot・Backup・SystemBackup は残る（消せない。§3 の 12） |
 | 段 3（Prometheus を止めた）まで | 戻せる | 本人が `replicas` を 2 に戻す |
 | 段 4 の sync が一部でも入った後 | **戻せない** | 前に進めて直すか、本人の判断で下の復元 |
 | 段 6 の途中 | 戻せない | 止まったボリュームはそのまま。古い EngineImage は残っているが、エンジンを戻す操作は計画外 |
-| 段 7 の後 | 戻せない | — |
+| 段 7・段 8 の後 | 戻せない | — |
 
 バックアップからの復元（どれも計画外。その時点で本人が決め、計画を直す）:
 
@@ -669,21 +758,21 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 | 窓 | 誰に | 何の作業 | 長さ | 頼む命令 |
 |---|---|---|---|---|
 | A | ネメシス | 段 0a。attached 34 本（§3.2 の決定で増減）の Snapshot・Backup の作成と、SystemBackup（`disabled`）の作成。見込みは 5〜6 時間（約 417.5 GiB、前回の速さで約 5.4 時間） | 8 時間（上限） | `penelope-grant kube longhorn-maint --to nemesis --for 8h` |
-| P | ペネロペ | 段 1b。dry run と読みだけ | 30 分 | `penelope-grant kube longhorn-maint --to penelope --for 30m` |
-| B | ネメシス | 段 0b の差分のバックアップ（10〜20 分）、段 6 の dry run と 39 本の更新（30〜60 分）、段 7（数分）。段 2〜5 と段 8 の待ち（Prometheus の停止と再開、rollout）を含む | 3 時間 | `penelope-grant kube longhorn-maint --to nemesis --for 3h` |
+| P | ペネロペ | 段 1b。`can-i` と dry run だけ（実物は読まない） | 30 分 | `penelope-grant kube longhorn-maint --to penelope --for 30m` |
+| B | ネメシス | 段 0b の差分のバックアップ（10〜20 分）、段 6 の dry run と 39 本の更新（30〜60 分）、段 8（数分）。段 2〜5 と段 7 の待ち（Prometheus の停止と再開、rollout）を含む | 3 時間 | `penelope-grant kube longhorn-maint --to nemesis --for 3h` |
 
-- 窓 B の内訳の見込み［推測］: 段 0b 20 分、段 2〜5 で 30 分、段 6 で 60 分、段 7 と段 8 で 30 分、余り 40 分
+- 窓 B の内訳の見込み［推測］: 段 0b 20 分、段 2〜5 で 30 分、段 6 で 60 分、段 7 と段 8 で 30 分、余り 40 分（段 8 を窓の終わり近くに置くので、期限が迫れば段 8 は窓を頼み直して別にしてよい）
 - 窓 A で作り終えたものは、期限の後も Longhorn が処理を続ける［推測］。作り終えなかったものは、窓を頼み直す
 - 期限の前に終われば、すぐに閉じてもらう
 
 本人への依頼の文（例）:
 
-> 計画（<承認した commit の URL>）の段 0a の Longhorn の全量バックアップのために、`longhorn-maint` を 8 時間お願いします。attached 34 本の Snapshot・Backup と SystemBackup（disabled）を作るだけで、Setting は変えません。
+> 計画（<承認した commit の URL>）の段 0a の Longhorn の全量バックアップのために、`longhorn-maint` を 8 時間お願いします。本番への書きです（Snapshot・Backup・SystemBackup（disabled）を作ります）。まず 1 本だけ試し、結果を見せてから残りに進みます。Setting は変えません。
 > `penelope-grant kube longhorn-maint --to nemesis --for 8h`
 
 ## 9. 記録
 
-- `docs/longhorn/results/upgrade-1.13.1/backup.md`（段 0a）と `1.13.1.md`（段 0b〜8）に残す。ペネロペの検証（段 1）は `penelope-lab.md` か、この PR のコメントへの参照
+- `docs/longhorn/results/upgrade-1.13.1/backup.md`（段 0a）と `1.13.1.md`（段 0b〜8）に残す。ペネロペの検証（段 1）は `verify.md` か、この PR のコメントへの参照。本人の一言（段 0a の 2 つ、main を止める合意、§3.2 の決定）もここに写す
 - 時刻（UTC）、読み取りの結果、流した命令と出力の要点、バックアップの名前・所要時間・大きさ、窓の開閉の時刻、Prometheus を止めていた時間、sync から全 Pod まで、エンジンの 1 本ごとの所要、degraded・faulted・replica の失敗、監視の `FAIL`、Pod の再起動、計画との差
 - `lh-state.sh` の出力、`watch.log`、`probe.log`、`engine-upgrade.log` は `~/lh-1.13.1/` に置き、要点を記録に写す
 - 計画と実際の差は、作業の後に記録の PR で書く
@@ -707,7 +796,7 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 - **上流の #14798**（2026-12-17、open）: 止まった migration のエンジンが残ったボリュームで、live engine upgrade と migration が互いを待つ。本番に migratable なボリューム（RWX・live migration）は無い［事実: RWX 0］が、段 6 の dry run の前に、エンジンが 2 つあるボリュームが無いことを読む（`$K get engines.longhorn.io -o json | jq -r '.items | group_by(.spec.volumeName)[] | select(length > 1) | .[0].spec.volumeName'` が空）
 - Release-Known-Issues の wiki に 1.12・1.13 の項が無い。1.13.1 の回帰の issue（`kind/regression` と `backport/1.13.2`）は 2026-12-24 に 0 件
 - 段 6 では、ノードの iSCSI のセッションを見られない（前回は見ていた）
-- Prometheus を段 3〜段 8 の間止めるので、`Watchdog` の途絶えで fraction の dead man's switch が本人に知らせる（§3.1）
+- Prometheus を段 3〜段 7 の間（上限 90 分）止めるので、`Watchdog` の途絶えで fraction の dead man's switch が本人に知らせる（§3.1）
 - `kube-prometheus` の Application が OutOfSync の間、だれも sync しない（`replicas: 0` が Git の値に戻る）
 - Prometheus と Loki のボリュームも Longhorn の上にある。braque の NFS が埋まるとバックアップが失敗し、監視も止まりうる（`kube-grant.md` 320 行）。braque の空きは未確認
 
