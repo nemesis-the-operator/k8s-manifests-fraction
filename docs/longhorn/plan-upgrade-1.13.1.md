@@ -49,9 +49,21 @@
 
 ### 0.3 作業の場
 
-- 作業の間のやり取りは Slack の作業用チャンネルで行う（ADR 0009 項 7）。始めること、段ごとの確かめの結果、止まったこと、終わったことを出す。チャンネルの名前は **未確認**（ADR 0009 218 行で fleet-infra `apps/penelope/README.md`「Slack」に委ねられているが、そこに名前は書かれていない）
-- 家（kutara-house）はクラスタの中にあり、ボリューム `natsumi/kutara-house` も段 6 で更新する。家には頼らない
-- Slack が止まっていれば作業を始めない（ADR 0009 241 行）
+ネメシスは Slack に入れない（2026-12-24 20:31 に確かめた。ネメシスに Slack のコネクタが無く、`slackctl` で見えるワークスペースは 0。投稿は試していない）。そこで、**ADR 0009 項 7（Slack の作業用チャンネル）の例外**として、作業の場を次のとおりにする。本人がこの形を了承した（2026-12-24 20:35、家のサーバールームで「家が使えない間はネメシスと console でやり取りする」）。
+
+- **作業の場は、家（kutara house）のサーバールーム**。始めること、段ごとの確かめの結果、止まったこと、終わったことを出す。ペネロペは同じことを Slack に記録として併記してよい（任意。Slack は作業の場ではない）
+- **本人への直の連絡は DM**（家の DM。本人が家の外にいても届く）。ペネロペが止まったときも、ネメシスは DM で本人に知らせる
+- **家そのものが fraction の上にある**: 家のボリューム `natsumi/kutara-house`（`pvc-34f57da9-…`、5 GiB、chirico）も段 6 で更新する（表の 37）。ingress も fraction（192.168.1.200）。つまり、サーバールームも DM も、更新する 39 本の 1 本に乗っている［事実。2026-12-24 20:32 に読んだ］
+- **console**: 本人がネメシスのセッションに直に打つ口。家を経由しない。ネメシスからは呼べない。本人の見立てでは、console の通り道は fraction を跨がない（2026-12-24 20:35）。ただし、fraction が崩れたときの console の往復は**まだ試していない**。だめなら本人が直に対応する
+- **始める条件**（「Slack が止まっていれば始めない」〔ADR 0009 241 行〕の置き換え）: (1) ネメシスとペネロペがサーバールームに入れて、互いに話せる。(2) 本人が**作業を始める前から** console を開き、家を経由せずにネメシスと往復できることを確かめる。どちらかが通らなければ始めない。console は作業の終わりまで開いておく
+- **家の 1 本（37）の前後**: 37 を始める前と、37 が終わって確かめが通った後に、ネメシスから本人への DM が届き、本人が一言返すことを確かめる。これで、ペネロペの家（38・39）の前に、ネメシスから本人への連絡がペネロペを介さずに届くことも確かめたことになる。返事が無ければ次に進まない
+
+**連絡が途切れたとき**（家・DM・console のどれかで、相手に届かない、または 10 分以上返事が無い）:
+
+- **次の変更に進まない**（段 6 なら次の 1 本、ほかの段なら次の書き込み）。家が落ちたときは、ペネロペも次の変更を止める
+- 受け付けられた `spec.image` の変更は取り消されず、`engine-upgrade.sh` の待ち（上限 600 秒）が終わった後も Longhorn の中で進みうる。止めるのは次の変更だけで、流している 1 本を途中で止める操作はしない
+- 家が使えない間、ネメシスと本人は console でやり取りする。ペネロペとは連絡できない。console も使えなければ、本人が直に対応する
+- 連絡が戻ったら、**直前の 1 本の状態を確かめるまで、再実行もしない**。段 6 なら §8「再開」の 1〜4（済み・未着手・進行中・判定できないに分け、進行中か判定できないものがあれば止める）で確かめる。家が戻ったら、直前の処理と、その間の手での対応（本人が console や直に行ったこと）を作業の場で照らし合わせ、**本人の再開の一言を待つ**
 
 ### 0.4 日程の形
 
@@ -189,7 +201,7 @@ attached 34（すべて healthy）、detached 5。エンジンはすべて v1.13
 - **`Watchdog` のアラートも止まるので、fraction の dead man's switch（Alertmanager の receiver `deadmans-switch` → healthchecks.io）が途絶えで本人に知らせる**（fleet-infra `infrastructure/kube-prometheus/README.md` 33 行、ADR 0004 70〜75 行）［事実］。fraction の Check の Period・Grace は **未確認**（ithaca の README 148 行は「Period 5 分、Grace 10 分を想定する（fraction の `Watchdog` の Check と同じ形）」とする）。止める前に本人が承知していること
 - ithaca の dead man's switch の確かめに使う指標（`kube_cronjob_status_last_successful_time{job="ithaca-k3s",…}`）も読めなくなる（ithaca の identity README「ADR 0009 の 6 との関係」）。段 0b で止める前に済ませる
 - Application `kube-prometheus` は manual sync（`syncPolicy` は `syncOptions` だけ、automated なし）なので、`replicas: 0` は書き戻されない。代わりに OutOfSync になり、1 時間続くと知らせが出る（ADR 0002 135 行）［事実］。**作業の間、だれも `kube-prometheus` を sync しない**
-- ADR 0009 161〜162 行の「新しい alert が鳴っていない」の確かめは、Prometheus を止めている間は Loki の規則の知らせと Slack だけで見る
+- ADR 0009 161〜162 行の「新しい alert が鳴っていない」の確かめは、Prometheus を止めている間は Loki の規則の知らせだけで見る（Slack に届く知らせはペネロペが読み、作業の場に出す）
 
 ### 3.2 detached の 5 本の扱い（案。決めるのは本人）
 
@@ -623,21 +635,21 @@ KUBECTL="kubectl --context=fraction" $T/lh-state.sh $D/after-sync
 | 24 | `pvc-9aae4b86-a62c-4fc6-81fc-5292aa8422dd` | fraction-agents/data-deep-researcher-0 | chirico |
 | 25 | `pvc-e78670d4-a38d-4148-8341-57201966a447` | aphrael/hshelf-cache | oeilvert |
 | 26 | `pvc-092a74ed-ea00-4778-a862-2754af440747` | fraction-agents/data-wiki-keeper-0 | chirico |
-| 27 | `pvc-34f57da9-f33b-4383-ae3f-3fb864a8e164` | natsumi/kutara-house | chirico。家 |
-| 28 | `pvc-17012435-6836-4e78-adf0-772e414925d7` | natsumi/penelope-myao | duchamp |
-| 29 | `pvc-ebb3eded-89de-46e6-9535-c7fdae8734ca` | natsumi/penelope-ritsuko | duchamp |
-| 30 | `pvc-05dd06d4-e9c4-4def-b23f-4bda5e259d00` | natsumi/penelope-natsumi | duchamp |
-| 31 | `pvc-93d8a5d9-c334-49ff-be4c-f23256868088` | natsumi/penelope-aki | oeilvert |
-| 32 | `pvc-a1527add-ecf0-4b66-83a1-e2a26fdda1c0` | natsumi/penelope-sayaka | duchamp |
-| 33 | `pvc-60808676-f7c5-4ba4-9568-d30e89a60a1e` | fraction-agents/data-vuln-responder-0 | chirico |
-| 34 | `pvc-10fdb095-001f-4886-8f23-ea596605e3cf` | natsumi/penelope-mana | duchamp |
-| 35 | `pvc-c6fbd833-21ba-42db-8d6e-1093481307f2` | fs/sites | chirico。古い形式の名前のエンジン。`sites-2`（`www.fraction.jp`） |
-| 36 | `pvc-1d94c3ed-6b77-4077-83c1-cea28fb76628` | fs/data | oeilvert。古い形式の名前のエンジン |
-| 37 | `pvc-c4944b75-7ed0-4cf4-adce-bb5723993ff8` | fs/h2 | chirico。300 GiB。`aphrael-2`・`comics-2` の NFS |
+| 27 | `pvc-17012435-6836-4e78-adf0-772e414925d7` | natsumi/penelope-myao | duchamp |
+| 28 | `pvc-ebb3eded-89de-46e6-9535-c7fdae8734ca` | natsumi/penelope-ritsuko | duchamp |
+| 29 | `pvc-05dd06d4-e9c4-4def-b23f-4bda5e259d00` | natsumi/penelope-natsumi | duchamp |
+| 30 | `pvc-93d8a5d9-c334-49ff-be4c-f23256868088` | natsumi/penelope-aki | oeilvert |
+| 31 | `pvc-a1527add-ecf0-4b66-83a1-e2a26fdda1c0` | natsumi/penelope-sayaka | duchamp |
+| 32 | `pvc-60808676-f7c5-4ba4-9568-d30e89a60a1e` | fraction-agents/data-vuln-responder-0 | chirico |
+| 33 | `pvc-10fdb095-001f-4886-8f23-ea596605e3cf` | natsumi/penelope-mana | duchamp |
+| 34 | `pvc-c6fbd833-21ba-42db-8d6e-1093481307f2` | fs/sites | chirico。古い形式の名前のエンジン。`sites-2`（`www.fraction.jp`） |
+| 35 | `pvc-1d94c3ed-6b77-4077-83c1-cea28fb76628` | fs/data | oeilvert。古い形式の名前のエンジン |
+| 36 | `pvc-c4944b75-7ed0-4cf4-adce-bb5723993ff8` | fs/h2 | chirico。300 GiB。`aphrael-2`・`comics-2` の NFS |
+| 37 | `pvc-34f57da9-f33b-4383-ae3f-3fb864a8e164` | natsumi/kutara-house | chirico。**家**（作業の場と DM が乗っている）。始める前と終わった後に、ネメシス → 本人の DM の往復を確かめる（§0.3） |
 | 38 | `pvc-5881192c-8fac-4482-af9a-3da2f791b5d1` | natsumi/penelope-memory | duchamp。**ペネロペの家**（`penelope-0`）。この後、ペネロペが応えるまで 39 に進まない |
 | 39 | `pvc-b55cc882-527c-4978-88d5-e40def772926` | **natsumi/penelope** | duchamp。80 GiB。**ペネロペの家。最後** |
 
-- 9〜34 は実使用の小さい順（2026-12-24）
+- 9〜33 は実使用の小さい順（2026-12-24）。家（37）は小さいが、作業の場が乗っているので、fs の 3 本の後、ペネロペの家の前に回した
 - 38 の前に、ペネロペに作業の場で知らせる。**38 が終わって確かめが通った後、39 を始める前に、ペネロペが作業の場で応えることを確かめる。** 応えが無ければ 39 に進まずに止める（§6）。返事を待たずに進む例外は置かない
 - 前回の本番では 1 本 5〜7 秒、確かめを含めて 1 本 15〜30 秒だった（前回の記録 §8.2）
 
@@ -743,7 +755,7 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 **ネメシスの手は止める側だけ**:
 
 - 次の Volume に進まない（流している 1 本は `engine-upgrade.sh` の終わりを待つ。途中で止める操作はしない）
-- 本人に Slack の作業用チャンネルで知らせる
+- 本人に DM で知らせる（家が使えなければ console。§0.3）
 - ペネロペのボリュームを外から読む: `natsumi/penelope`・`natsumi/penelope-memory` の Volume の state・robustness・`currentImage`、replica、`penelope-0` の Pod の状態とイベント、`lh-watch.sh` の出力
 - Pod の削除・再起動、ボリュームの detach、切り戻し、ノードの変更は、**本人の一言の後**にだけ行う。その操作が計画に無ければ、計画を直して承認を取り直す
 
