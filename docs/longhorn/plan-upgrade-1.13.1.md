@@ -68,13 +68,23 @@
 
 **1 本ごとの記録（GitHub Issue）**（本人が置き場を GitHub Issue に決めた。2026-12-24 20:38）:
 
-- 置き場: `yuanying/k8s-manifests-fraction` に、段 6 を始める前に Issue を 1 本立てる（題「Longhorn 1.13.1 engine upgrade log」、計画の commit の URL を本文に書く）。リポジトリは公開で Issue を受け付ける。ネメシスは書き込み権限を持たないが、Issue とコメントは作れる［2026-12-24 20:38 に API で読んだ。作るのは試していない］。Issue の番号を作業の場に出す
+- 置き場: `yuanying/k8s-manifests-fraction` に、**最初の本番の書き込み（段 0a の試行の 1 本）の前に** Issue を 1 本立てる（題「Longhorn 1.13.1 engine upgrade log」、計画の commit の URL を本文に書く）。段 0a・0b・3・4・5・6・7・8 のどの書き込みも、この Issue が用意できるまで始めないリポジトリは公開で Issue を受け付ける。ネメシスは書き込み権限を持たないが、Issue とコメントは作れる［2026-12-24 20:38 に API で読んだ。作るのは試していない］。Issue の番号を作業の場に出す
+- **用意の確かめ**（段 0a の前に 1 回、窓を受けて書き込みを始める前に毎回）: `gh issue view $ISSUE -R yuanying/k8s-manifests-fraction --json number,state,url` で、リポジトリが `yuanying/k8s-manifests-fraction`、番号が作業の場に出したもの、`state` が `OPEN` であることを読む。作業者（その段を流す人）が「start <段> by <作業者>」のコメントを 1 つ投稿し、下の「投稿が通った」の条件を満たすことを確かめる。どれかが欠ければ書き込みを始めない
+- **「投稿が通った」の条件**: `gh issue comment` の rc が 0、かつ返った URL が `https://github.com/yuanying/k8s-manifests-fraction/issues/<ISSUE>#issuecomment-<数字>` の形に完全に一致すること。rc 0 だけ、URL を表示しただけでは通ったとしない
+- **公開の Issue に載せるのは、下に挙げた項目だけ**。ログの末尾・stderr・コマンドの出力をそのまま送らない（失敗のときは任意のエラー文や、前の実行の結果になりうる）。詳しいログは `$D` に残し、Issue には載せない
 - 家と DM が fraction の上にあるのに対し、ネメシスから GitHub への道は ithaca の Sentinel（ネメシスの Pod のサイドカー）を通り、fraction を通らない見込み（本人、2026-12-24 20:37。家が落ちた状態で試したことはない）。本人は端末から、家が落ちていても読める
-- 段 6 の 1 本ごとに、**変える前**に「前のコメント」（番号・ボリューム・名前空間/PVC・今の `spec.image` と `status.currentImage`・入れる image・時刻）を、**終わった後**に「後のコメント」（`engine-upgrade.sh` の rc・`done in Ns`・確かめの結果・時刻）を足す。コメントは足すだけで、消したり書き換えたりしない
-- **前のコメントの投稿が成功したこと（`gh` の rc 0 と、返ったコメントの URL）を確かめてから、その 1 本を変える**。投稿できなければ変えずに止め、連絡が途切れたときと同じに扱う
-- **後のコメントが無い 1 本は「未実行」ではなく「結果不明」**として扱う（前のコメントがあり後のコメントが無い＝変更を受け付けた可能性がある）
-- ネメシスでも本人でも、引き継いだ人は、結果不明の 1 本と次に流す 1 本について、`spec.image`・`status.currentImage`・健全性（`robustness`、detached なら `state`）を照らすまで再実行しない。照らし方は §8「段 6 の途中で止まったときの再開」の 1〜4
-- 段 0〜5・7・8 の書き込み（バックアップの作成、Prometheus の停止と再開、sync、EngineImage の削除）も、同じ Issue に前と後のコメントを足す
+- 段 6 の 1 本ごとに、次の三つのコメントを順に足す。コメントは足すだけで、消したり書き換えたりしない
+  1. **前**（`before`）: 表の番号・ボリューム名・今の `spec.image`・`status.currentImage`・`robustness`・`state`・入れる image・時刻
+  2. **実行の結果**（`exec`）: ボリューム名・`engine-upgrade.sh` の rc（数字）・その回のログから取った `done in` の秒数（取れなければ `na`）・時刻
+  3. **検収**（`accept`）: ボリューム名・`PASS` か `FAIL`・合格しなかった項目の名前（決めた語だけ。下の段 6 の 1）・時刻
+- **rc 0 は検収の合格ではない**。`exec` は「スクリプトがどう終わったか」だけを記録する。段 6 の「1 本ごとに確かめる」をすべて読み終え、合格したときだけ `accept PASS` を足し、**`accept PASS` が通ってから次の 1 本に進む**
+- **前のコメントが「投稿が通った」の条件を満たしてから、その 1 本を変える**。満たさなければ変えずに止め、連絡が途切れたときと同じに扱う
+- Issue の記録の読み方:
+  - `before` があり `exec` が無い 1 本は、「未実行」ではなく**「結果不明」**（変更を受け付けた可能性がある）
+  - `exec` があり `accept` が無い 1 本は、**「未確定」**（rc 0 でも検収が済んでいない）。次の 1 本に進まない
+  - `accept FAIL` の 1 本は止まった 1 本。§5 で止めて本人の判断を待つ
+- ネメシスでも本人でも、引き継いだ人は、結果不明・未確定の 1 本と次に流す 1 本について、`spec.image`・`status.currentImage`・健全性（`robustness`、detached なら `state`）を照らすまで再実行しない。照らし方は §8「段 6 の途中で止まったときの再開」の 1〜4
+- 段 0〜5・7・8 の書き込み（バックアップの作成、Prometheus の停止と再開、sync、EngineImage の削除）も、同じ Issue に `before`・`exec`・`accept` を足す。条件は段 6 と同じ（`before` が通ってから書く、`exec` の rc と検収を分ける、`accept PASS` が通るまで次の書き込みに進まない、載せるのは段・対象・rc・決めた語・時刻だけ）
 
 
 ### 0.4 日程の形
@@ -604,31 +614,49 @@ KUBECTL="kubectl --context=fraction" $T/lh-state.sh $D/after-sync
 
    実行の条件は三つ。一覧が取れたこと、一覧の名前の集合が承認した 39 本と完全に一致し重なりが無いこと、39 本すべての dry run が rc 0 であること。最後に `dry-run OK 39` が出なければ（0 件・途中の NG・一覧の失敗を含む）1 の更新に入らない。`echo` だけで続けることはしない。
 
-1. 順に 1 本ずつ流す。**失敗を `tee` で隠さない**（パイプの最後の終了コードだけを見ない）:
+1. 順に 1 本ずつ流す。**失敗を `tee` で隠さない**（パイプの最後の終了コードだけを見ない）。`set -e` が有効でも失敗を捕まえるため、終了コードは必ず `rc=0; <コマンド> || rc=$?` の形で取る（`<コマンド>; rc=$?` は `set -e` のもとでは `rc=$?` の前に抜ける）:
 
    ```sh
    set -o pipefail
-   eu() {  # <volume>
-     $T/engine-upgrade.sh "$1" $EI --dry-run >> $D/engine-upgrade.log 2>&1; rc=$?
-     [ $rc -eq 0 ] || { echo "STOP dry-run $1 rc=$rc"; tail -n 5 $D/engine-upgrade.log; return $rc; }
-     cur=$($KUBECTL -n longhorn-system get volumes.longhorn.io "$1" -o jsonpath='{.spec.image} {.status.currentImage} {.status.robustness} {.status.state}') \
-       || { echo "STOP read $1"; return 1; }
-     url=$(gh issue comment $ISSUE -R yuanying/k8s-manifests-fraction \
-       --body "before $1 cur=[$cur] to=$EI at $(date -u +%FT%TZ)") \
-       || { echo "STOP pre-comment $1 (not changed)"; return 1; }   # 前のコメントが通らなければ変えない
-     echo "pre $url"
-     $T/engine-upgrade.sh "$1" $EI >> $D/engine-upgrade.log 2>&1; rc=$?
-     tail -n 3 $D/engine-upgrade.log
-     gh issue comment $ISSUE -R yuanying/k8s-manifests-fraction \
-       --body "after $1 rc=$rc $(tail -n 1 $D/engine-upgrade.log) at $(date -u +%FT%TZ)" \
-       || { echo "STOP post-comment $1 rc=$rc (result unknown on the Issue)"; return 1; }
-     [ $rc -eq 0 ] || echo "STOP $1 rc=$rc"
-     return $rc
+   R=yuanying/k8s-manifests-fraction
+   post() {  # <本文>  投稿が通った（rc 0 かつ URL の形が完全一致）ときだけ 0 を返す
+     local u rc=0
+     u=$(gh issue comment "$ISSUE" -R "$R" --body "$1" 2>> "$D/gh.log") || rc=$?
+     [ "$rc" -eq 0 ] && printf '%s\n' "$u" | grep -Eqx "https://github\.com/$R/issues/$ISSUE#issuecomment-[0-9]+" || return 1
+     echo "posted $u"
    }
-   eu <volume>
+   eu() {  # <表の番号> <volume>
+     local n=$1 v=$2 rc cur secs log
+     log=$D/eu-$v-$(date -u +%Y%m%dT%H%M%SZ).log      # この回だけのログ（前の結果を拾わない）
+     rc=0; $T/engine-upgrade.sh "$v" $EI --dry-run > "$log.dry" 2>&1 || rc=$?
+     cat "$log.dry" >> $D/engine-upgrade.log
+     [ "$rc" -eq 0 ] || { echo "STOP dry-run $v rc=$rc"; return 1; }
+     rc=0; cur=$($KUBECTL -n longhorn-system get volumes.longhorn.io "$v" \
+       -o jsonpath='{.spec.image} {.status.currentImage} {.status.robustness} {.status.state}') || rc=$?
+     [ "$rc" -eq 0 ] || { echo "STOP read $v"; return 1; }
+     printf '%s\n' "$cur" | grep -Eqx '[A-Za-z0-9./:_-]+ [A-Za-z0-9./:_-]* [a-z]* [a-z]*' || { echo "STOP unexpected fields $v"; return 1; }
+     post "before #$n $v cur=[$cur] to=$EI at $(date -u +%FT%TZ)" || { echo "STOP before-comment $v (not changed)"; return 1; }
+     rc=0; $T/engine-upgrade.sh "$v" $EI > "$log" 2>&1 || rc=$?
+     cat "$log" >> $D/engine-upgrade.log
+     secs=$(grep -Eo 'done in [0-9]+s' "$log" | tail -n 1 | grep -Eo '[0-9]+' || true); [ -n "$secs" ] || secs=na
+     post "exec #$n $v rc=$rc done_s=$secs at $(date -u +%FT%TZ)" || { echo "STOP exec-comment $v rc=$rc (result unknown on the Issue)"; return 1; }
+     [ "$rc" -eq 0 ] || { echo "STOP $v rc=$rc"; return 1; }
+     echo "exec rc=0 $v: now run the acceptance checks, then acc"   # rc 0 は検収の合格ではない
+   }
+   acc() {  # <表の番号> <volume> PASS|FAIL [合格しなかった項目,…]   検収を読み終えてから手で流す
+     local n=$1 v=$2 r=$3 items=${4:-}
+     case "$r" in PASS) [ -z "$items" ] || return 1 ;; FAIL) printf '%s\n' "$items" | grep -Eqx '[a-z-]+(,[a-z-]+)*' || return 1 ;; *) return 1 ;; esac
+     post "accept #$n $v $r${items:+ failed=$items} at $(date -u +%FT%TZ)" || { echo "STOP accept-comment $v"; return 1; }
+     [ "$r" = PASS ] || { echo "STOP $v accept FAIL"; return 1; }
+   }
+   eu <番号> <volume>
+   # 下の「1 本ごとに確かめる」をすべて読む
+   acc <番号> <volume> PASS        # または: acc <番号> <volume> FAIL attach,pods
    ```
 
-   `rc` が 0 でなければ、出力の見え方にかかわらず止める。
+   - `eu` が 0 以外を返したら、出力の見え方にかかわらず止める。`exec` の rc が 0 でも、`acc … PASS` が通るまで次の 1 本に進まない
+   - Issue に載るのは、表の番号・ボリューム名・読んだ 4 つの値（形を確かめたもの）・入れる image・rc・`done in` の秒数・決めた語・時刻だけ。`engine-upgrade.sh` の出力と `gh` の stderr は `$D` にだけ残す
+   - `acc` の FAIL の項目の語は、下の「1 本ごとに確かめる」に対応する `rc`・`attach`・`image`・`replica`・`pods`・`events`・`watch`・`probe`・`service`・`penelope` だけを使う
 
 | # | ボリューム | 名前空間/PVC | 状態・注 |
 |---|---|---|---|
@@ -683,7 +711,7 @@ KUBECTL="kubectl --context=fraction" $T/lh-state.sh $D/after-sync
 - Replica の CR の数が `numberOfReplicas` に戻り、running の replica が v1.13.1 の instance-manager にいる（`replicas.longhorn.io` の `status.instanceManagerName`）
 - そのボリュームを使う Pod の UID と restartCount が前と同じ。その名前空間に `FailedAttachVolume`・`FailedMount` が出ていない
 - `lh-watch.sh` にそのボリュームの degraded・faulted、replica の `error` が出ていない。`probe.log` に `FAIL` が増えていない
-- 35 の後は `https://www.fraction.jp/` が 200、37 の後は `aphrael`・`comics-webdav`・`fs` の Pod が Running で restartCount が同じ
+- 34（`fs/sites`）の後は `https://www.fraction.jp/` が 200、36（`fs/h2`）の後は `aphrael`・`comics-webdav`・`fs` の Pod が Running で restartCount が同じ（項目の語は `service`）
 - 38・39 の後は `penelope-0` が Ready で restartCount が同じ。38 の後はペネロペの応えを待つ（上）
 - Longhorn を使わない Pod の以前からの再起動（braque の NFS の `movies` など）は、止める理由にしない（前回の記録 §8.2。記録して続ける）
 - ノードの iSCSI のセッションは見ない（ssh を持たない）。前回の手順書 §4.10 の「セッションの数が前と同じ」の代わりに、上の attach の失敗と Pod の再起動で見る。ノードを読む必要が出たら §0.2
@@ -835,6 +863,7 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 
 **段 6 の途中で止まったときの再開**（`engine-upgrade.sh` は、すでに新しい image のボリュームに同じ image を渡すと 50〜51 行で断るので、済んだものを流し直さない）:
 
+0. Issue の記録を読み、結果不明（`before` だけ）・未確定（`exec` だけ）の 1 本を拾う。未確定の 1 本は、検収（「1 本ごとに確かめる」）を読み直して `acc` を足すまで次に進まない。結果不明の 1 本は、下の 2 で分けてから扱う
 1. 段 6 の 0 と同じく一覧を取り、取れなければ止める。名前の集合が承認した 39 本と完全に一致することを確かめる
 2. 39 本を一本ずつ、`spec.image` と `status.currentImage` で三つに分ける
    - 済み: 両方が v1.13.1、かつ `robustness` が healthy（detached の 7 本は `state` detached で、`currentImage` が v1.13.1）
@@ -844,7 +873,8 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 3. **進行中か判定できないものが 1 本でもあれば、続けずに止め**、作業の場に出して本人の判断を待つ
 4. 済みと未着手の和が承認した 39 本と完全に一致し、重なりが無いことを確かめる
 5. **未着手のものだけ**に段 6 の 0 の dry run を流し直す。全部が rc 0 のときだけ続ける
-6. 段 6 の表の順のまま、未着手のものだけを 1 から流す。38 が済みで 39 が未着手なら、ペネロペの応えを改めて確かめてから 39 を始める
+6. 段 6 の表の順のまま、未着手のものだけを 1 から流す（1 本ごとに `eu` と `acc`）。38 が済みで 39 が未着手なら、ペネロペの応えを改めて確かめてから 39 を始める
+7. 2 で「済み」に分けたものでも、Issue に `accept PASS` が無いものは、検収を読み直して `acc` を足してから先に進む
 
 段 3〜6 の途中で窓が足りなくなったときは、新しい窓を待つ間も Prometheus を止めている時間（上限 90 分、§4 段 3）に数える。
 
