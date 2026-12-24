@@ -66,6 +66,17 @@
 - **ネメシスとペネロペの両方が落ちたとき**: 本人には、二人に頼まずに版上げをしてきた道（本人の端末からの作業）が残っており、そこから復旧できる（本人、2026-12-24 20:36）。この計画の手順と記録（`$D`、作業の場）は、本人が引き継ぐときの手がかりとして使える
 - 連絡が戻ったら、**直前の 1 本の状態を確かめるまで、再実行もしない**。段 6 なら §8「段 6 の途中で止まったときの再開」の 1〜4（済み・未着手・進行中・判定できないに分け、進行中か判定できないものがあれば止める）で確かめる。家が戻ったら、直前の処理と、その間の手での対応（本人が console や直に行ったこと）を作業の場で照らし合わせ、**本人の再開の一言を待つ**
 
+**1 本ごとの記録（GitHub Issue）**（本人が置き場を GitHub Issue に決めた。2026-12-24 20:38）:
+
+- 置き場: `yuanying/k8s-manifests-fraction` に、段 6 を始める前に Issue を 1 本立てる（題「Longhorn 1.13.1 engine upgrade log」、計画の commit の URL を本文に書く）。リポジトリは公開で Issue を受け付ける。ネメシスは書き込み権限を持たないが、Issue とコメントは作れる［2026-12-24 20:38 に API で読んだ。作るのは試していない］。Issue の番号を作業の場に出す
+- 家と DM が fraction の上にあるのに対し、ネメシスから GitHub への道は ithaca の Sentinel（ネメシスの Pod のサイドカー）を通り、fraction を通らない見込み（本人、2026-12-24 20:37。家が落ちた状態で試したことはない）。本人は端末から、家が落ちていても読める
+- 段 6 の 1 本ごとに、**変える前**に「前のコメント」（番号・ボリューム・名前空間/PVC・今の `spec.image` と `status.currentImage`・入れる image・時刻）を、**終わった後**に「後のコメント」（`engine-upgrade.sh` の rc・`done in Ns`・確かめの結果・時刻）を足す。コメントは足すだけで、消したり書き換えたりしない
+- **前のコメントの投稿が成功したこと（`gh` の rc 0 と、返ったコメントの URL）を確かめてから、その 1 本を変える**。投稿できなければ変えずに止め、連絡が途切れたときと同じに扱う
+- **後のコメントが無い 1 本は「未実行」ではなく「結果不明」**として扱う（前のコメントがあり後のコメントが無い＝変更を受け付けた可能性がある）
+- ネメシスでも本人でも、引き継いだ人は、結果不明の 1 本と次に流す 1 本について、`spec.image`・`status.currentImage`・健全性（`robustness`、detached なら `state`）を照らすまで再実行しない。照らし方は §8「段 6 の途中で止まったときの再開」の 1〜4
+- 段 0〜5・7・8 の書き込み（バックアップの作成、Prometheus の停止と再開、sync、EngineImage の削除）も、同じ Issue に前と後のコメントを足す
+
+
 ### 0.4 日程の形
 
 | 日 | 段 | 鍵 |
@@ -575,6 +586,8 @@ KUBECTL="kubectl --context=fraction" $T/lh-state.sh $D/after-sync
    ```sh
    set -euo pipefail
    export KUBECTL="kubectl --context=fraction-longhorn-maint"
+   ISSUE=<§0.3 で立てた Issue の番号>   # 空なら止める
+   [ -n "$ISSUE" ] && gh issue view $ISSUE -R yuanying/k8s-manifests-fraction --json state -q .state | grep -qx OPEN || { echo "STOP issue"; exit 1; }
    [ "$(wc -l < $D/approved-39.txt)" -eq 39 ] && [ -z "$(sort $D/approved-39.txt | uniq -d)" ] || { echo "STOP approved list"; exit 1; }
    $K get volumes.longhorn.io -o name > $D/eu-list.raw || { echo "STOP list rc=$?"; exit 1; }   # 一覧が取れなければ即止める
    cut -d/ -f2 $D/eu-list.raw | sort > $D/eu-list.txt
@@ -598,8 +611,17 @@ KUBECTL="kubectl --context=fraction" $T/lh-state.sh $D/after-sync
    eu() {  # <volume>
      $T/engine-upgrade.sh "$1" $EI --dry-run >> $D/engine-upgrade.log 2>&1; rc=$?
      [ $rc -eq 0 ] || { echo "STOP dry-run $1 rc=$rc"; tail -n 5 $D/engine-upgrade.log; return $rc; }
+     cur=$($KUBECTL -n longhorn-system get volumes.longhorn.io "$1" -o jsonpath='{.spec.image} {.status.currentImage} {.status.robustness} {.status.state}') \
+       || { echo "STOP read $1"; return 1; }
+     url=$(gh issue comment $ISSUE -R yuanying/k8s-manifests-fraction \
+       --body "before $1 cur=[$cur] to=$EI at $(date -u +%FT%TZ)") \
+       || { echo "STOP pre-comment $1 (not changed)"; return 1; }   # 前のコメントが通らなければ変えない
+     echo "pre $url"
      $T/engine-upgrade.sh "$1" $EI >> $D/engine-upgrade.log 2>&1; rc=$?
      tail -n 3 $D/engine-upgrade.log
+     gh issue comment $ISSUE -R yuanying/k8s-manifests-fraction \
+       --body "after $1 rc=$rc $(tail -n 1 $D/engine-upgrade.log) at $(date -u +%FT%TZ)" \
+       || { echo "STOP post-comment $1 rc=$rc (result unknown on the Issue)"; return 1; }
      [ $rc -eq 0 ] || echo "STOP $1 rc=$rc"
      return $rc
    }
@@ -822,7 +844,9 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 3. **進行中か判定できないものが 1 本でもあれば、続けずに止め**、作業の場に出して本人の判断を待つ
 4. 済みと未着手の和が承認した 39 本と完全に一致し、重なりが無いことを確かめる
 5. **未着手のものだけ**に段 6 の 0 の dry run を流し直す。全部が rc 0 のときだけ続ける
-6. 段 6 の表の順のまま、未着手のものだけを 1 から流す。38 が済みで 39 が未着手なら、ペネロペの応えを改めて確かめてから 39 を始める段 3〜6 の途中で窓が足りなくなったときは、新しい窓を待つ間も Prometheus を止めている時間（上限 90 分、§4 段 3）に数える。
+6. 段 6 の表の順のまま、未着手のものだけを 1 から流す。38 が済みで 39 が未着手なら、ペネロペの応えを改めて確かめてから 39 を始める
+
+段 3〜6 の途中で窓が足りなくなったときは、新しい窓を待つ間も Prometheus を止めている時間（上限 90 分、§4 段 3）に数える。
 
 | 窓 | 誰に | 何の作業 | 長さ | 頼む命令 |
 |---|---|---|---|---|
@@ -843,6 +867,7 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 
 - `docs/longhorn/results/upgrade-1.13.1/backup.md`（段 0a）と `1.13.1.md`（段 0b〜8）に残す。ペネロペの検証（段 1）は `verify.md` か、この PR のコメントへの参照。本人の一言（段 0a の 2 つ、main を止める合意、§3.2 の決定）もここに写す
 - 時刻（UTC）、読み取りの結果、流した命令と出力の要点、バックアップの名前・所要時間・大きさ、窓の開閉の時刻、Prometheus を止めていた時間、sync から全 Pod まで、エンジンの 1 本ごとの所要、degraded・faulted・replica の失敗、監視の `FAIL`、Pod の再起動、計画との差
+- 1 本ごとの前と後のコメントは、§0.3 の GitHub Issue に残す。記録の PR からその Issue を参照する
 - `lh-state.sh` の出力、`watch.log`、`probe.log`、`engine-upgrade.log` は `~/lh-1.13.1/` に置き、要点を記録に写す
 - 計画と実際の差は、作業の後に記録の PR で書く
 
