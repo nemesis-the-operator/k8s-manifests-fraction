@@ -250,6 +250,7 @@ ADR 0009 項 6（156〜159 行）: **どれか 1 つでも通らなければ、�
 - **braque の NFS（`/backups/longhorn`）の空き**: ネメシスは読めない（braque に入れない）。本人が `df -h /export` を読んで作業の場に出す（前回は 9.1T）。**1 TiB 以上で始める**（今回の実使用の合計約 417.5 GiB の 2 倍を超える）
 - braque の NFS を使う CronJob の時間帯と重ねない。前回は UTC 05:44・07:53・09:03・20:30・21:00 ごろ（前回の手順書 §2.6、2026-10 の値）。**今の時間帯は未確認**で、当日に `kubectl --context=fraction get cronjob -A` で読み直す
 - 対象: §3.2 で本人が決めたもの。`$K get volumes.longhorn.io -o json | jq -r '.items[] | select(.status.state == "attached") | .metadata.name' > $D/0a/volumes.txt`（案 A なら 34 行）
+- **出力先と監視**: `mkdir -p $D/0a` を作り、`KUBECTL="kubectl --context=fraction" $T/lh-watch.sh >> $D/0a/watch.log 2>&1 & echo $! > $D/0a/watch.pid` で監視を始める。10 秒後に `kill -0 $(cat $D/0a/watch.pid)` が通り、`$D/0a/watch.log` に行が増えていることを確かめてから 0a-1 に入る。動いていなければ始めない。段 0a の間、作業の区切りごとに同じ確かめをし、止まっていたら新しい作成をせずに監視を立て直す
 - **同じ名前のものが既にないか**（やり直しのとき）: 作る前に、毎回 `$K get snapshots.longhorn.io,backups.longhorn.io -o name | grep "$TAG-"` を読み、下の「既にあるものとの照らし合わせ」に従う
 
 ```sh
@@ -411,8 +412,12 @@ A="kubectl --context=fraction -n argocd get application longhorn -o json"
 $A | jq '{sync:.status.sync.status, rev:.status.sync.revision, health:.status.health.status, cond:.status.conditions, op:.operation, phase:.status.operationState.phase}'
 $A | jq -r '.status.resources[] | select(.status != "Synced") | .kind + "/" + .name' | sort > $D/outofsync.txt
 $A | jq '[.status.resources[] | select(.requiresPruning == true)] | length'
-SHA=$(gh api repos/yuanying/fleet-infra/commits/main --jq .sha); echo "$SHA" | tee $D/sha.txt
-git clone -q --filter=blob:none https://github.com/yuanying/fleet-infra.git /tmp/fleet-infra-lh1131   # 読むためだけの clone
+SHA=$(gh api repos/yuanying/fleet-infra/git/ref/heads/main --jq .object.sha); echo "$SHA" | tee $D/sha.txt   # ref のメタデータだけ（patch を返さない）
+TREE=$(gh api repos/yuanying/fleet-infra/git/commits/$SHA --jq .tree.sha); echo "$TREE" | tee $D/tree.txt
+git clone -q --filter=blob:none --no-checkout https://github.com/yuanying/fleet-infra.git /tmp/fleet-infra-lh1131   # 読むためだけの clone
+git -C /tmp/fleet-infra-lh1131 sparse-checkout set infrastructure/longhorn   # 許可したパスだけを取り出す
+git -C /tmp/fleet-infra-lh1131 checkout -q "$SHA"
+[ "$(git -C /tmp/fleet-infra-lh1131 rev-parse HEAD^{tree})" = "$TREE" ] || echo "STOP tree"
 git -C /tmp/fleet-infra-lh1131 log --oneline ef204fe..HEAD -- infrastructure/longhorn   # 何も出ないこと
 kubectl kustomize /tmp/fleet-infra-lh1131/infrastructure/longhorn/prod > $D/lh-prod.yaml           # §1.2 の確かめを流し直す
 ```
@@ -463,7 +468,8 @@ kubectl --context=fraction <本人の書きの身元> -n monitoring patch promet
 1. **実際の patch の直前に照らし直す**（段 2 から時間が経っているため）:
 
    ```sh
-   gh api repos/yuanying/fleet-infra/commits/main --jq .sha            # 段 2 の SHA（$SHA）と同じ
+   gh api repos/yuanying/fleet-infra/git/ref/heads/main --jq .object.sha   # 段 2 の SHA（$SHA）と同じ
+   gh api repos/yuanying/fleet-infra/git/commits/$SHA --jq .tree.sha      # 段 2 の TREE と同じ
    A="kubectl --context=fraction -n argocd get application longhorn -o json"
    $A > $D/app-pre-sync.json
    jq '{sync:.status.sync.status, rev:.status.sync.revision, health:.status.health.status, cond:.status.conditions, op:.operation, phase:.status.operationState.phase, rv:.metadata.resourceVersion}' $D/app-pre-sync.json
@@ -548,14 +554,26 @@ KUBECTL="kubectl --context=fraction" $T/lh-state.sh $D/after-sync
 
 0. **全部の Volume で dry run**（`kube-grant.md` 322〜323 行「版上げの前に、全部の Volume で server-side の dry run を通す」）:
 
+   承認した 39 本は、下の表の 2 列目（`pvc-…`）である。段 2 で表から `$D/approved-39.txt` を作り（1 行 1 本、`sort`）、39 行で重なりが無いことを作業の場に出しておく。
+
    ```sh
+   set -euo pipefail
    export KUBECTL="kubectl --context=fraction-longhorn-maint"
-   for v in $($K get volumes.longhorn.io -o name | cut -d/ -f2); do
-     $T/engine-upgrade.sh $v $EI --dry-run >> $D/eu-dryrun.log 2>&1 || echo "NG $v"
-   done
+   [ "$(wc -l < $D/approved-39.txt)" -eq 39 ] && [ -z "$(sort $D/approved-39.txt | uniq -d)" ] || { echo "STOP approved list"; exit 1; }
+   $K get volumes.longhorn.io -o name > $D/eu-list.raw || { echo "STOP list rc=$?"; exit 1; }   # 一覧が取れなければ即止める
+   cut -d/ -f2 $D/eu-list.raw | sort > $D/eu-list.txt
+   [ -z "$(sort $D/eu-list.txt | uniq -d)" ] || { echo "STOP duplicate"; exit 1; }
+   diff $D/approved-39.txt $D/eu-list.txt || { echo "STOP set differs"; exit 1; }       # 名前の集合が完全に一致（増減なし）
+   n=0
+   while read -r v; do
+     $T/engine-upgrade.sh "$v" $EI --dry-run >> $D/eu-dryrun.log 2>&1 || { echo "STOP dry-run $v rc=$?"; exit 1; }   # 最初の NG で止める
+     n=$((n+1))
+   done < $D/approved-39.txt
+   [ "$n" -eq 39 ] || { echo "STOP count $n"; exit 1; }
+   echo "dry-run OK 39"
    ```
 
-   1 本でも NG なら止める（床か webhook が断った。Volume の欄の変化の疑い）。
+   実行の条件は三つ。一覧が取れたこと、一覧の名前の集合が承認した 39 本と完全に一致し重なりが無いこと、39 本すべての dry run が rc 0 であること。最後に `dry-run OK 39` が出なければ（0 件・途中の NG・一覧の失敗を含む）1 の更新に入らない。`echo` だけで続けることはしない。
 
 1. 順に 1 本ずつ流す。**失敗を `tee` で隠さない**（パイプの最後の終了コードだけを見ない）:
 
@@ -754,6 +772,28 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 - 渡してから sandbox で使えるまで長くて約 90 秒（同 README）。期限の約 70 秒後まで使えることがあるが当てにしない（`kube-grant.md` 421 行）
 - 閉じる: `penelope-grant revoke --kube longhorn-maint --to nemesis`（または `list` に出た ID で `revoke <ID>`）。「閉じた」と時刻が出ることを本人が見る
 - 頼むときに、承認した commit の URL を添える
+
+**窓を閉じる・替える順**（交代・中断・期限切れのどれでも同じ。`kube-grant.md` の順）:
+
+1. 本人が `penelope-grant revoke --kube longhorn-maint --to <住人>` で閉じる。**期限が切れていても印は残るので、期限切れでも revoke する**
+2. 本人が「閉じた」と時刻が出たことを見る。**401 が返るようになっただけでは閉じたと扱わない**
+3. 本人が Setting 2 つ（`concurrent-replica-rebuild-per-node-limit` 5、`node-drain-policy` block-if-contains-last-replica）が通常値かを読む。違えば本人が戻す
+4. そのうえで次の窓を渡す（A→P、P→B、中断後の頼み直しのどれも）
+
+窓 P（ペネロペ）も技術的には書ける（`longhorn-maint` の範囲）。P で行うのは段 1b の `can-i` と `--dry-run=server` だけで、実物を作る・patch する・消すことはしない。
+
+**残り時間の判定**: 窓を受けた時刻（「渡した」の時刻）を `$D/window.txt` に書き、残り = 受けた時刻 + 長さ − 今、とする。次の段・次の 1 本を**始める前**に、残りが下の値以上であることを確かめる。足りなければその段に入らず、今の段の終わりで止まり、上の順で頼み直す。
+
+| 窓 | 始める前 | 残りがこれ以上 |
+|---|---|---|
+| A | 新しい Snapshot・Backup（1 本） | そのボリュームの見込み + 20 分（大きい 6 本は 1 本ごとに見込みを出す） |
+| B | 段 0b の 3 | 150 分 |
+| B | **段 3（Prometheus を止める）** | 120 分（段 3〜7 の見込み 80 分 + 余り） |
+| B | **段 4（sync）** | 110 分。**sync は窓 B が切れても止まらない**ので、段 6 を窓の中で終えられないなら段 4 に入らない |
+| B | 段 6 の新しい 1 本 | 10 分 |
+| B | 段 8 | 15 分 |
+
+再開の条件: 上の順で閉じたことと Setting を確かめた後に新しい窓を受け、段 0b の 5 の読み直し（`lh-state.sh`）を流して、止まったときの記録と違いが無いことを見てから、止まった段の次から始める。段 3〜6 の途中で窓が足りなくなったときは、新しい窓を待つ間も Prometheus を止めている時間（上限 90 分、§4 段 3）に数える。
 
 | 窓 | 誰に | 何の作業 | 長さ | 頼む命令 |
 |---|---|---|---|---|
