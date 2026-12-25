@@ -499,18 +499,30 @@ Argo CD の UI・API の diff（オブジェクトごとの差の中身）は、
 担当: **ネメシス**（本人 2026-12-25 10:52）。上の実測の ssh（`20261225-28542af6ebda9f1f14607ae1`、読むだけ）とは**別の申請**で行う。
 
 1. 流す種類を決める: 上の 4 の 2 つの読みを当日にやり直す。0 件なら 11 種（4 の前半の v1.13.1 の 5 つと CSI の 6 つ）、0 件でないか読みに失敗したら 13 種（それに `backing-image-manager:v1.13.1`・`support-bundle-kit:v1.1.5` を足す）。決めた種類と件数（4 台で 44 件か 52 件）を作業の場に書く
-2. pull の枠を読む: この節の終わりの「pull の枠」。決めた件数に足りなければ流さずに本人に知らせて止まる
-3. 申請: `access request ssh --target pablo --target duchamp --target oeilvert --target chirico` に、この計画の承認した commit の URL と「イメージを置く（書き込み）。止めどころ：失敗・空き・degraded」を添える。本人の許可を待つ
-4. 1 台ごとに、決めた種類を 1 つずつ流す。endpoint は明示する:
+2. 枠を読むための申請（読むだけ）: `access request ssh --target pablo --target duchamp --target oeilvert --target chirico` に「Docker Hub の残り枠と今のイメージを読む。書き込みなし。止めどころ：読み終えたら閉じてもらう」を添える。本人の許可を待つ
+3. 各ノードから枠を読む（1 台ずつ、読むだけ）: 匿名の token を取り、Docker Hub の試験用の manifest に `HEAD` を投げて、`ratelimit-limit`・`ratelimit-remaining`・`docker-ratelimit-source` の header を読む（`HEAD` は回数に数えられない、と Docker の文書にある［未確認。当日に `remaining` が減らないことで確かめる］）。あわせて今のイメージを、pull と同じ endpoint で読む:
+     ```sh
+     TOKEN=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:ratelimitpreview/test:pull" | jq -r .token)
+     curl -fsS --head -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/ratelimitpreview/test/manifests/latest | grep -i -E '^(ratelimit-|docker-ratelimit-source)'
+     sudo -n /opt/bin/crictl --runtime-endpoint unix:///run/containerd/containerd.sock --image-endpoint unix:///run/containerd/containerd.sock images | grep longhornio
+     ```
+   ノードに `curl` と `jq` があるかは未確認（2026-12-25 の実測では読んでいない）。無ければ読めなかったものとして扱う
+4. 読み終えたら、本人に窓を閉じてもらう。閉じたことを作業の場に書く
+5. 足りるかを決める:
+   - 4 台の `docker-ratelimit-source` が**同じなら、残りは 4 台で共有**。台数分を足さず、その 1 つの `remaining`（4 台で読んだ値のうち最小）が 1 で決めた延べ件数（44 か 52）以上なら足りる
+   - 違うなら、台ごとの `remaining` がその台の件数（11 か 13）以上なら足りる
+   - どの台かで枠が読めなかった（header が無い、`curl` が無い、失敗した）ときは、**足りないものとして扱い、pull を始めない**。本人に知らせて止まる
+6. pull 用の申請: 足りたときだけ、上と同じ 4 台に、この計画の承認した commit の URL と「イメージを置く（書き込み）。止めどころ：失敗・空き・degraded」を添えて申請する。2 の読みの申請とは別。本人の許可を待つ
+7. 1 台ごとに、決めた種類を 1 つずつ流す。endpoint は明示する:
      ```sh
      sudo -n /opt/bin/crictl --runtime-endpoint unix:///run/containerd/containerd.sock --image-endpoint unix:///run/containerd/containerd.sock pull docker.io/longhornio/<名前>:<版>
      ```
-5. 1 台が終わるたびに `crictl images | grep longhornio` で 1 で決めた種類が揃ったことを読み、その台の結果を作業の場に書いてから次の台へ進む
-6. 止めどころ: pull が失敗した（rate limit の `429`・`toomanyrequests` を含む）とき、その台で止まり、本人に知らせる。ノードの空きが 10% を切りそうなとき（今は最小の duchamp で 59G）も止まる。pull はノードの I/O と帯域を使うので、`lh-watch.sh` で Volume の健康を見ながら流し、degraded が出たら止まる
-7. 切り戻し: 要らない（イメージを置くだけで、どの Pod も切り替えない）。置いたイメージは消さない（containerd の GC に任せる）
-8. 終わったら本人に窓を閉じてもらう。閉じたことを作業の場に書いてから段 3 に進む
+8. 1 台が終わるたびに 3 と同じ endpoint を明示した `crictl images | grep longhornio` で、1 で決めた種類が揃ったことを読み、その台の結果を作業の場に書いてから次の台へ進む
+9. 止めどころ: pull が失敗した（rate limit の `429`・`toomanyrequests` を含む）とき、その台で止まり、本人に知らせる。ノードの空きが 10% を切りそうなとき（今は最小の duchamp で 59G）も止まる。pull はノードの I/O と帯域を使うので、`lh-watch.sh` で Volume の健康を見ながら流し、degraded が出たら止まる
+10. 切り戻し: 要らない（イメージを置くだけで、どの Pod も切り替えない）。置いたイメージは消さない（containerd の GC に任せる）
+11. 終わったら本人に窓を閉じてもらう。閉じたことを作業の場に書いてから段 3 に進む
 
-pull の枠（上の 2 で読む）: 11 種 × 4 台で延べ 44 件、13 種なら延べ 52 件。Docker Hub の匿名 pull の今の上限と、4 台が外から同じ 1 つのアドレスに見えるかは未確認。流す前に残りの回数を読む方法（Docker Hub の `ratelimit-remaining` の header）は、まだ試していない。本番の前に読み方を確かめてこの計画に足す。足りなければ本人に知らせて止まる
+pull の枠（上の 3〜5）: 11 種 × 4 台で延べ 44 件、13 種なら延べ 52 件。Docker Hub の匿名 pull の今の上限と、4 台が外から同じ 1 つのアドレスに見えるか（`docker-ratelimit-source`）は未確認で、3 の読み方もまだ試していない。読めなければ始めない（ペネロペの指摘 2026-12-25 10:59・11:00）
 
 ### 段 3. Prometheus を止める ✋
 
