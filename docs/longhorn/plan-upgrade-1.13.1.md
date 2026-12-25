@@ -195,7 +195,7 @@ attached 34（すべて healthy）、detached 5。エンジンはすべて v1.13
 | 1 | 版 | v1.13.1 を 1 回で。当日に新しいパッチが出ていたら止める | §1.1 |
 | 2 | 入れ方 | Application `longhorn` の manual sync（ネメシス、ふだんの権限、revision は `main`）。手の `kubectl apply -k` はしない | ADR 0002、`kube-grant.md` 270 行 |
 | 3 | バックアップ | 段 0a で attached 34 本の全量、段 0b の当日に差分。どちらも Snapshot → Backup の後に SystemBackup（`volumeBackupPolicy: disabled`）。detached 5 本は §3.2 で本人が決める | ADR 0009 項 6、上流の Manual Checks |
-| 4 | 事前 pull | 流すかは本人が決める。流すなら本人が流す（段 3 の前） | `kube-grant.md` 268 行 |
+| 4 | 事前 pull | 流すかは本人が決める。流すなら本人が流す（段 3 の前）。ネメシスが代わる案は検討中で、決まるまでは本人が流す。代わる場合に備えて、対象のノードと CRI の確かめを段 3 の前の「事前 pull の確かめ」に置く | `kube-grant.md` 268 行、本人 2026-12-25 10:36 |
 | 5 | replica 1 のボリューム | 段 3 で Prometheus を止め、段 6 で 2 本を detached のまま更新し、段 7 で戻す | §3.1 |
 | 6 | ほかのボリューム | 止めない。live upgrade | 前回の手順書 §3 の 6 |
 | 7 | NetworkPolicy | 3260 の規則は上流のとおり消す。足し戻さない。段 1 の検証が通ることが条件 | §1.2、§4 段 1 |
@@ -473,6 +473,19 @@ Argo CD の UI・API の diff（オブジェクトごとの差の中身）は、
 止めどころ: 上と違う（リソースが増えた・消えるものがある・`ComparisonError`・main に新しい Longhorn の変更・`requiresPruning` が 0 でない）→ 止める。
 
 切り戻し: 何も変わっていない。
+
+#### 事前 pull の確かめ（段 3 の前。読むだけ）
+
+本人 2026-12-25 10:36「ノードでの事前 pull と Prometheus の停止・再開もやってほしい」。ペネロペ 10:37「事前 pull は対象ノードと CRI の確認まで計画に入れる。申請はまだ不要」。**pull を誰が流すかは決まっていない**（§3 の 4、§10）。ここでは、ネメシスが代わる場合に要る事実を確かめる手順だけを置く。ノードへの書きは無い。
+
+1. 対象のノード（2026-12-25 10:4x に読んだ。当日に読み直す）: Longhorn の Pod（`longhorn-manager`・`instance-manager`・`engine-image`・`longhorn-csi-plugin`）が載るのは `pablo`・`duchamp`・`oeilvert`・`chirico` の 4 台。`nodes.longhorn.io` も同じ 4 台。CSI の sidecar と `longhorn-ui` は 4 台のうちの一部に載る。前回の pull（`results/upgrade-1.12-1.13/1.12.1.md` §4）と同じ 4 台［事実］
+   ```sh
+   kubectl --context=fraction -n longhorn-system get pods -o custom-columns=P:.metadata.name,N:.spec.nodeName --no-headers | awk '{print $2}' | sort | uniq -c
+   kubectl --context=fraction -n longhorn-system get nodes.longhorn.io --no-headers
+   ```
+2. CRI（同じく 10:4x に読んだ）: 4 台とも `containerd://2.3.6`・amd64［事実、`kubectl get nodes` の `nodeInfo`］。ノードの `crictl` の置き場所は、前回の記録と cp の runbook では `/opt/bin/crictl`。`/etc/crictl.yaml` が無く、`--runtime-endpoint`・`--image-endpoint unix:///run/containerd/containerd.sock` を付けて流した（前回 §4）［事実、記録から。今の 4 台では未確認］
+3. ネメシスが代わる場合にノードで確かめること（未確認。`access` の ssh で、1 台ずつ、読むだけ）: `sudo -n /opt/bin/crictl --version`、`ls -l /run/containerd/containerd.sock`、`sudo -n /opt/bin/crictl --runtime-endpoint unix:///run/containerd/containerd.sock images | grep longhornio`（今あるイメージ）、`df -h /var/lib/rancher /var/lib/containerd`（置き場所の空きの確かめ。どちらにあるかは未確認）。pablo・duchamp・oeilvert・chirico で `sudo -n` が通ることは 2026-12-24 の ssh の試験で確かめた
+4. 申請は、誰が流すかを本人が決め、計画にその手順（1 台ずつ、止めどころ、`lh-watch.sh` の見張り）を書いて承認を得てから。それまでは申請しない
 
 ### 段 3. Prometheus を止める ✋
 
@@ -909,15 +922,16 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 
 - **ithaca の dead man's switch**（段 0 の 3）。今は動いていない（§4 段 0「今」）。動かすか、別の形で満たすかは、この計画の外で決める。決まるまで本作業に入らない
 - detached の 5 本のバックアップ（§3.2）
-- 事前 pull を流すか（§4 段 3）
+- 事前 pull を流すか、誰が流すか（§4 段 3 の前「事前 pull の確かめ」）。本人はネメシスに代わってほしい（2026-12-25 10:36）。代わるなら、`access` の ssh の申請と 1 台ずつの手順をこの計画に足して承認を得る
+- Prometheus の停止・再開を誰が行うか。本人は代わってほしい（2026-12-25 10:36）が、`longhorn-maint` ではできない（`kube-grant.md` 212 行）。ペネロペが `replicas` を 0 にして元に戻す方法と Argo CD の selfHeal を確かめる（2026-12-25 10:37。`paused` は Operator の調整を止めるだけで Pod は止まらない）。権限が決まるまでは本人が行う
 - 作ったスナップショット・バックアップ・SystemBackup をいつ消すか（`longhorn-maint` では消せない。スナップショットはディスクを使い続ける）
 - 承認した PR をマージしてから作業するか（ADR 0009 216 行で、最初の計画に委ねられている）。この計画では「承認した commit の計画で作業し、記録の PR と一緒にマージする」形を案とする
 - 段 8 の後に残る v1.13.0 の instance-manager（エンジンを持つもの）を片付けるか（前回は `runbook-old-instance-manager.md` で別に片付けた）
 
 気がかり:
 
-- **fleet-infra の `infrastructure/longhorn/CLAUDE.md` が今の運用と食い違う**: 16〜18 行は「`kubectl apply -k` を手で流す、admin の token」、301 行は「`instance-manager` に、どこからでも 3260 を通す規則が足される」（1.13.0 のとき）のまま。ADR 0002 と `kube-grant.md` は Argo CD の sync とする。直す PR はこの計画の外
-- **dev（porkadot-dev、context `test`）がネメシスに無い**（`kubectl config get-contexts` は fraction・fraction-longhorn-maint・ithaca だけ）。前回のように dev で先に通すことはせず、段 1 のペネロペの検証で代える。検証の環境が本番と違う CNI なら、その結果は 3260 の削除の根拠にならない
+- **fleet-infra の `infrastructure/longhorn/CLAUDE.md` が今の運用と食い違う**: 16〜18 行は「`kubectl apply -k` を手で流す、admin の token」、301 行は「`instance-manager` に、どこからでも 3260 を通す規則が足される」（1.13.0 のとき）のまま。ADR 0002 と `kube-grant.md` は Argo CD の sync とする。直す PR はこの計画の外。ペネロペが fleet-infra #718（`4af65137`、2026-12-25 にネメシスが承認）を出した
+- **dev（porkadot-dev、context `test`）がネメシスに無い**（`kubectl config get-contexts` は fraction・fraction-longhorn-maint・ithaca だけ）。前回のように dev で先に通すことはせず、段 1 のペネロペの検証で代える。検証の環境が本番と違う CNI なら、その結果は 3260 の削除の根拠にならない。ペネロペは simone に新しい隔離環境を作り、本番と同じ cnidaria v0.1.3 が通信制御を効かせた状態で確かめる（2026-12-25 10:33〜10:34）。ネメシスもその環境に入れるようにする（本人 10:35 了承）
 - **上流の #14838**（2026-12-21、open）: force-delete した Pod の後始末が、まだマウントされているボリュームの VolumeAttachment を消しうる。v1.13.1 は #14182 で同じ処理が「Waiting for detach」も拾うようになった。影響する版は **未確認**。作業の間に Pod を force-delete しない
 - **上流の #14798**（2026-12-17、open）: 止まった migration のエンジンが残ったボリュームで、live engine upgrade と migration が互いを待つ。本番に migratable なボリューム（RWX・live migration）は無い［事実: RWX 0］が、段 6 の dry run の前に、エンジンが 2 つあるボリュームが無いことを読む（`$K get engines.longhorn.io -o json | jq -r '.items | group_by(.spec.volumeName)[] | select(length > 1) | .[0].spec.volumeName'` が空）
 - Release-Known-Issues の wiki に 1.12・1.13 の項が無い。1.13.1 の回帰の issue（`kind/regression` と `backport/1.13.2`）は 2026-12-24 に 0 件
