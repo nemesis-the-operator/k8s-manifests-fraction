@@ -40,9 +40,9 @@
 
 | 誰 | すること |
 |---|---|
-| **ネメシス** | 起案。段 0a・0b の Longhorn のバックアップ（`longhorn-maint`）、段 2 の差分の読み、段 4 の sync、段 5 の確認、段 6 のエンジンの更新、段 7 の完了の確認、段 8 の EngineImage の削除と記録。作業の間の見張り |
+| **ネメシス** | 起案。段 0a・0b の Longhorn のバックアップ（`longhorn-maint`）、段 2 の差分の読み、段 4 の sync、段 5 の確認、段 3 の前の事前 pull（`access` の ssh、別申請。§4「事前 pull の本番」）、段 6 のエンジンの更新、段 7 の完了の確認、段 8 の EngineImage の削除と記録。作業の間の見張り |
 | **ペネロペ** | この計画のレビュー。段 1 の V1 iSCSI の検証（隔離した VM で、合成データと専用のバックアップ先。本番のストレージは使わない）と、本番を変えない範囲での `longhorn-maint` の権限の確認（ペネロペ自身の窓）。段 6 の 38 と 39 の間で応えること。作業の間の見張り（ネメシスを含む） |
-| **本人** | 承認（計画全体の承認とは別に、段 0a の試行と段 0a 本体の二つの一言。§4 段 0a）、鍵を渡すことと閉じること。段 2 から段 8 の終わりまで fleet-infra の main を止める合意（§4 段 4）。段 0b の etcd のスナップショット、dead man's switch の確かめ（外のサービスの画面）、事前 pull を流すかの判断（流すなら本人が流す）、段 3 の Prometheus の停止、段 7 の再開。Prometheus を止める時間が上限を越えそうなときの判断（§4 段 3）。detached の 5 本の扱いを決める（§3.2。バックアップから外すなら、戻せない危うさに合意したことを記録する）。切り戻しとノードの変更の判断 |
+| **本人** | 承認（計画全体の承認とは別に、段 0a の試行と段 0a 本体の二つの一言。§4 段 0a）、鍵を渡すことと閉じること。段 2 から段 8 の終わりまで fleet-infra の main を止める合意（§4 段 4）。段 0b の etcd のスナップショット、dead man's switch の確かめ（外のサービスの画面）、事前 pull の ssh の許可と閉じること、段 3 の Prometheus の停止、段 7 の再開。Prometheus を止める時間が上限を越えそうなときの判断（§4 段 3）。detached の 5 本の扱いを決める（§3.2。バックアップから外すなら、戻せない危うさに合意したことを記録する）。切り戻しとノードの変更の判断 |
 
 - **ノードを調べる必要が出たとき**: ペネロペが対象の台と症状をネメシスに渡し、ネメシスがその台だけ `access` で期限付きの ssh を申請する。最初は読むだけ（`iscsiadm -m session`、`journalctl`、`crictl ps` など）。読む以上のことは計画外として止まる（§0.1）
 - 同じ `longhorn-maint` を二人に同時に渡さない（fleet-infra `docs/kube-grant.md`「二人に重ねて渡さない」）。ペネロペの窓（段 1）とネメシスの窓（段 0a・0b〜8）は重ねない
@@ -195,7 +195,7 @@ attached 34（すべて healthy）、detached 5。エンジンはすべて v1.13
 | 1 | 版 | v1.13.1 を 1 回で。当日に新しいパッチが出ていたら止める | §1.1 |
 | 2 | 入れ方 | Application `longhorn` の manual sync（ネメシス、ふだんの権限、revision は `main`）。手の `kubectl apply -k` はしない | ADR 0002、`kube-grant.md` 270 行 |
 | 3 | バックアップ | 段 0a で attached 34 本の全量、段 0b の当日に差分。どちらも Snapshot → Backup の後に SystemBackup（`volumeBackupPolicy: disabled`）。detached 5 本は §3.2 で本人が決める | ADR 0009 項 6、上流の Manual Checks |
-| 4 | 事前 pull | ネメシスが流す（段 3 の前、`access` の ssh で 1 台ずつ。手順は段 3 の前の「事前 pull の確かめ」の 5） | `kube-grant.md` 268 行、本人 2026-12-25 10:36・10:52 |
+| 4 | 事前 pull | ネメシスが流す（段 3 の前、`access` の ssh で 1 台ずつ。手順は段 3 の前の「事前 pull の本番」。実測は「事前 pull の実測」） | `kube-grant.md` 268 行、本人 2026-12-25 10:36・10:52 |
 | 5 | replica 1 のボリューム | 段 3 で Prometheus を止め、段 6 で 2 本を detached のまま更新し、段 7 で戻す | §3.1 |
 | 6 | ほかのボリューム | 止めない。live upgrade | 前回の手順書 §3 の 6 |
 | 7 | NetworkPolicy | 3260 の規則は上流のとおり消す。足し戻さない。段 1 の検証が通ることが条件 | §1.2、§4 段 1 |
@@ -474,9 +474,9 @@ Argo CD の UI・API の diff（オブジェクトごとの差の中身）は、
 
 切り戻し: 何も変わっていない。
 
-#### 事前 pull の確かめ（段 3 の前。読むだけ）
+#### 事前 pull の実測（2026-12-25 に済み。読むだけ）
 
-本人 2026-12-25 10:36「ノードでの事前 pull と Prometheus の停止・再開もやってほしい」。ペネロペ 10:37「事前 pull は対象ノードと CRI の確認まで計画に入れる。申請はまだ不要」。**pull を誰が流すかは決まっていない**（§3 の 4、§10）。ここでは、ネメシスが代わる場合に要る事実を確かめる手順だけを置く。ノードへの書きは無い。
+本人 2026-12-25 10:36「ノードでの事前 pull と Prometheus の停止・再開もやってほしい」。ペネロペ 10:37「事前 pull は対象ノードと CRI の確認まで計画に入れる。申請はまだ不要」。本人 10:52「pull はネメシスがやって」で、担当はネメシスに決まった（§3 の 4）。この節は、本番の pull の前に要る事実を読んだ記録で、ノードへの書きは無い（1〜4）。ノードにイメージを書き込む本番の手順は、次の「事前 pull の本番」に分ける。
 
 1. 対象のノード（2026-12-25 10:38 JST に読んだ。当日に読み直す）: Longhorn の Pod（`longhorn-manager`・`instance-manager`・`engine-image`・`longhorn-csi-plugin`）が載るのは `pablo`・`duchamp`・`oeilvert`・`chirico` の 4 台。`nodes.longhorn.io` も同じ 4 台。CSI の sidecar と `longhorn-ui` は 4 台のうちの一部に載る。前回の pull（`results/upgrade-1.12-1.13/1.12.1.md` §4）と同じ 4 台［事実］
    ```sh
@@ -486,27 +486,35 @@ Argo CD の UI・API の diff（オブジェクトごとの差の中身）は、
 2. CRI（同じく 2026-12-25 10:38 JST に読んだ）: 4 台とも `containerd://2.3.6`・amd64［事実、`kubectl get nodes` の `nodeInfo`］。ノードの `crictl` の置き場所は、前回の記録と cp の runbook では `/opt/bin/crictl`。`/etc/crictl.yaml` が無く、`--runtime-endpoint`・`--image-endpoint unix:///run/containerd/containerd.sock` を付けて流した（前回 §4）［事実、記録から。今の 4 台では未確認］
 3. ノードでの実測（2026-12-25 10:56:03〜10:56:20 JST、`access` の ssh 申請 `20261225-28542af6ebda9f1f14607ae1`、1 台ずつ、読むだけ。pull も設定の変更もしていない。出力は記録の PR に残す）［事実］
    - 4 台とも `/opt/bin/crictl`（crictl 0.1.0 と表示）。`/etc/crictl.yaml` は無く、指定しないと非推奨の既定の endpoint を順に試す警告が出る。containerd の socket は 4 台とも `/run/containerd/containerd.sock`。`RuntimeVersion v2.3.6`。`sudo -n` は 4 台とも root
-   - 今ある longhornio のイメージ（v1.13.0 系）: pablo・oeilvert・chirico は 11 種。duchamp は `csi-resizer` が無く 10 種（`csi-resizer` の Pod が duchamp に載っていないためと見ている［推測］）。事前 pull では 4 台とも 11 種を流す
+   - 今ある longhornio のイメージ（v1.13.0 系）: pablo・oeilvert・chirico は 11 種。duchamp は `csi-resizer` が無く 10 種（`csi-resizer` の Pod が duchamp に載っていないためと見ている［推測］）。事前 pull では 4 台とも同じ種類（11 種か 13 種、「事前 pull の本番」の 1）を流す
    - `/` の空き: pablo 177G（19%）・duchamp 59G（73%）・oeilvert 201G（54%）・chirico 254G（42%）。v1.13.0 の 11 種は 1 台あたり計 1.2 GB ほど（`crictl images` の表示の和）で、空きに比べて小さい
-4. 流すイメージを 11 個に絞る根拠（2026-12-25 10:51 JST に読んだ）: fleet-infra main の `infrastructure/longhorn/base/longhorn.yaml`（#635 マージ後）に出るイメージは 13 種［事実］。`longhorn-manager`・`longhorn-engine`・`longhorn-instance-manager`・`longhorn-share-manager`・`longhorn-ui` の v1.13.1、CSI の 6 つ（`csi-attacher:v4.13.1-20261210`・`csi-node-driver-registrar:v2.18.1-20261210`・`csi-provisioner:v6.4.1-20261210`・`csi-resizer:v2.3.1-20261210`・`csi-snapshotter:v8.7.1-20261210`・`livenessprobe:v2.20.1-20261210`）、`backing-image-manager:v1.13.1`、`support-bundle-kit:v1.1.5`。外す 2 つは、今の本番で動いている Pod に無く（`longhorn-system` の Pod のイメージは上の 11 種の v1.13.0 系だけ）、`backingimages.longhorn.io`・`supportbundles.longhorn.io` が 0 件［事実、`--context=fraction` で読んだ］。BackingImage と SupportBundle を作らない限り使われない［推測、上流の作りから。未確認］。sync の直後の I/O と重なるのは、各ノードで作り直される manager・instance-manager・engine-image・CSI の Pod のイメージなので、外しても §3.1 の理由には響かない［推測］。当日に同じ 2 つの読みをやり直し、0 件でなければ 13 種にする。**読みに失敗した（出力が取れない・エラー）ときは 0 件として扱わず、13 種にする**（ペネロペ 2026-12-25 10:52）。13 種なら 4 台で延べ 52 件になるので、下の 6 の pull の枠を数え直してから流す
+4. 流すイメージを 11 個に絞る根拠（2026-12-25 10:51 JST に読んだ）: fleet-infra main の `infrastructure/longhorn/base/longhorn.yaml`（#635 マージ後）に出るイメージは 13 種［事実］。`longhorn-manager`・`longhorn-engine`・`longhorn-instance-manager`・`longhorn-share-manager`・`longhorn-ui` の v1.13.1、CSI の 6 つ（`csi-attacher:v4.13.1-20261210`・`csi-node-driver-registrar:v2.18.1-20261210`・`csi-provisioner:v6.4.1-20261210`・`csi-resizer:v2.3.1-20261210`・`csi-snapshotter:v8.7.1-20261210`・`livenessprobe:v2.20.1-20261210`）、`backing-image-manager:v1.13.1`、`support-bundle-kit:v1.1.5`。外す 2 つは、今の本番で動いている Pod に無く（`longhorn-system` の Pod のイメージは上の 11 種の v1.13.0 系だけ）、`backingimages.longhorn.io`・`supportbundles.longhorn.io` が 0 件［事実、`--context=fraction` で読んだ］。BackingImage と SupportBundle を作らない限り使われない［推測、上流の作りから。未確認］。sync の直後の I/O と重なるのは、各ノードで作り直される manager・instance-manager・engine-image・CSI の Pod のイメージなので、外しても §3.1 の理由には響かない［推測］。当日に同じ 2 つの読みをやり直し、0 件でなければ 13 種にする。**読みに失敗した（出力が取れない・エラー）ときは 0 件として扱わず、13 種にする**（ペネロペ 2026-12-25 10:52）。13 種なら 4 台で延べ 52 件になるので、「事前 pull の本番」の pull の枠を数え直してから流す
    ```sh
    kubectl --context=fraction -n longhorn-system get backingimages.longhorn.io,supportbundles.longhorn.io
    kubectl --context=fraction -n longhorn-system get pods -o jsonpath='{range .items[*]}{range .spec.containers[*]}{.image}{"\n"}{end}{end}' | sort | uniq -c
    ```
-5. 担当: **ネメシス**（本人 2026-12-25 10:52「pull はネメシスがやって」）。手順（段 3 の前、1 台ずつ）:
-   - `access request ssh --target pablo --target duchamp --target oeilvert --target chirico` で、この計画の承認した commit の URL を添えて申請する（本番の作業のため）
-   - 1 台ごとに、11 種（または 13 種）を 1 つずつ流す。endpoint は明示する:
+
+#### 事前 pull の本番（段 3 の前。ノードにイメージを書き込む）
+
+担当: **ネメシス**（本人 2026-12-25 10:52）。上の実測の ssh（`20261225-28542af6ebda9f1f14607ae1`、読むだけ）とは**別の申請**で行う。
+
+1. 流す種類を決める: 上の 4 の 2 つの読みを当日にやり直す。0 件なら 11 種（4 の前半の v1.13.1 の 5 つと CSI の 6 つ）、0 件でないか読みに失敗したら 13 種（それに `backing-image-manager:v1.13.1`・`support-bundle-kit:v1.1.5` を足す）。決めた種類と件数（4 台で 44 件か 52 件）を作業の場に書く
+2. pull の枠を読む: この節の終わりの「pull の枠」。決めた件数に足りなければ流さずに本人に知らせて止まる
+3. 申請: `access request ssh --target pablo --target duchamp --target oeilvert --target chirico` に、この計画の承認した commit の URL と「イメージを置く（書き込み）。止めどころ：失敗・空き・degraded」を添える。本人の許可を待つ
+4. 1 台ごとに、決めた種類を 1 つずつ流す。endpoint は明示する:
      ```sh
      sudo -n /opt/bin/crictl --runtime-endpoint unix:///run/containerd/containerd.sock --image-endpoint unix:///run/containerd/containerd.sock pull docker.io/longhornio/<名前>:<版>
      ```
-   - 1 台が終わるたびに `crictl images | grep longhornio` で 11 種（13 種）の v1.13.1 系が揃ったことを読み、その台の結果を作業の場に書いてから次の台へ進む
-   - 止めどころ: pull が失敗した（rate limit の `429`・`toomanyrequests` を含む）とき、その台で止まり、本人に知らせる。ノードの空きが 10% を切りそうなとき（今は最小の duchamp で 59G）も止まる。pull はノードの I/O と帯域を使うので、`lh-watch.sh` で Volume の健康を見ながら流し、degraded が出たら止まる
-   - 切り戻し: 要らない（イメージを置くだけで、どの Pod も切り替えない）。置いたイメージは消さない（containerd の GC に任せる）
-6. pull の枠: 11 種 × 4 台で延べ 44 件、13 種なら延べ 52 件。Docker Hub の匿名 pull の今の上限と、4 台が外から同じ 1 つのアドレスに見えるかは未確認。流す前に残りの回数を読む方法（Docker Hub の `ratelimit-remaining` の header）は、まだ試していない。本番の前に読み方を確かめてこの計画に足す。足りなければ本人に知らせて止まる
+5. 1 台が終わるたびに `crictl images | grep longhornio` で 1 で決めた種類が揃ったことを読み、その台の結果を作業の場に書いてから次の台へ進む
+6. 止めどころ: pull が失敗した（rate limit の `429`・`toomanyrequests` を含む）とき、その台で止まり、本人に知らせる。ノードの空きが 10% を切りそうなとき（今は最小の duchamp で 59G）も止まる。pull はノードの I/O と帯域を使うので、`lh-watch.sh` で Volume の健康を見ながら流し、degraded が出たら止まる
+7. 切り戻し: 要らない（イメージを置くだけで、どの Pod も切り替えない）。置いたイメージは消さない（containerd の GC に任せる）
+8. 終わったら本人に窓を閉じてもらう。閉じたことを作業の場に書いてから段 3 に進む
+
+pull の枠（上の 2 で読む）: 11 種 × 4 台で延べ 44 件、13 種なら延べ 52 件。Docker Hub の匿名 pull の今の上限と、4 台が外から同じ 1 つのアドレスに見えるかは未確認。流す前に残りの回数を読む方法（Docker Hub の `ratelimit-remaining` の header）は、まだ試していない。本番の前に読み方を確かめてこの計画に足す。足りなければ本人に知らせて止まる
 
 ### 段 3. Prometheus を止める ✋
 
-担当: 本人。理由と影響は §3.1。事前 pull は、ネメシスがこの前に流す（「事前 pull の確かめ」の 5。イメージ 11 個: `longhorn-manager`・`longhorn-engine`・`longhorn-instance-manager`・`longhorn-share-manager`・`longhorn-ui` の v1.13.1 と、CSI の 6 つ。前回の手順書 §4.6 の形、Docker Hub の匿名 pull は 1 回 44 回分）。
+担当: 本人。理由と影響は §3.1。事前 pull は、ネメシスがこの前に流し終え、窓が閉じている（「事前 pull の本番」。11 種なら 4 台で延べ 44 件、13 種なら延べ 52 件。前回の手順書 §4.6 の形）。
 
 前にネメシスが確かめる: 段 0b の 2 の ithaca の指標を、止める前に読み終えている。Prometheus の CR の `spec.replicas` が 2（2026-12-24 は 2）。
 
