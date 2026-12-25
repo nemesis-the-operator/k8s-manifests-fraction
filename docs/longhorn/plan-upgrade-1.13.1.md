@@ -478,12 +478,12 @@ Argo CD の UI・API の diff（オブジェクトごとの差の中身）は、
 
 本人 2026-12-25 10:36「ノードでの事前 pull と Prometheus の停止・再開もやってほしい」。ペネロペ 10:37「事前 pull は対象ノードと CRI の確認まで計画に入れる。申請はまだ不要」。**pull を誰が流すかは決まっていない**（§3 の 4、§10）。ここでは、ネメシスが代わる場合に要る事実を確かめる手順だけを置く。ノードへの書きは無い。
 
-1. 対象のノード（2026-12-25 10:4x に読んだ。当日に読み直す）: Longhorn の Pod（`longhorn-manager`・`instance-manager`・`engine-image`・`longhorn-csi-plugin`）が載るのは `pablo`・`duchamp`・`oeilvert`・`chirico` の 4 台。`nodes.longhorn.io` も同じ 4 台。CSI の sidecar と `longhorn-ui` は 4 台のうちの一部に載る。前回の pull（`results/upgrade-1.12-1.13/1.12.1.md` §4）と同じ 4 台［事実］
+1. 対象のノード（2026-12-25 10:38 JST に読んだ。当日に読み直す）: Longhorn の Pod（`longhorn-manager`・`instance-manager`・`engine-image`・`longhorn-csi-plugin`）が載るのは `pablo`・`duchamp`・`oeilvert`・`chirico` の 4 台。`nodes.longhorn.io` も同じ 4 台。CSI の sidecar と `longhorn-ui` は 4 台のうちの一部に載る。前回の pull（`results/upgrade-1.12-1.13/1.12.1.md` §4）と同じ 4 台［事実］
    ```sh
    kubectl --context=fraction -n longhorn-system get pods -o custom-columns=P:.metadata.name,N:.spec.nodeName --no-headers | awk '{print $2}' | sort | uniq -c
    kubectl --context=fraction -n longhorn-system get nodes.longhorn.io --no-headers
    ```
-2. CRI（同じく 10:4x に読んだ）: 4 台とも `containerd://2.3.6`・amd64［事実、`kubectl get nodes` の `nodeInfo`］。ノードの `crictl` の置き場所は、前回の記録と cp の runbook では `/opt/bin/crictl`。`/etc/crictl.yaml` が無く、`--runtime-endpoint`・`--image-endpoint unix:///run/containerd/containerd.sock` を付けて流した（前回 §4）［事実、記録から。今の 4 台では未確認］
+2. CRI（同じく 2026-12-25 10:38 JST に読んだ）: 4 台とも `containerd://2.3.6`・amd64［事実、`kubectl get nodes` の `nodeInfo`］。ノードの `crictl` の置き場所は、前回の記録と cp の runbook では `/opt/bin/crictl`。`/etc/crictl.yaml` が無く、`--runtime-endpoint`・`--image-endpoint unix:///run/containerd/containerd.sock` を付けて流した（前回 §4）［事実、記録から。今の 4 台では未確認］
 3. ネメシスが代わる場合にノードで確かめること（未確認。`access` の ssh で、1 台ずつ、読むだけ）: `sudo -n /opt/bin/crictl --version`、`ls -l /run/containerd/containerd.sock`、`sudo -n /opt/bin/crictl --runtime-endpoint unix:///run/containerd/containerd.sock images | grep longhornio`（今あるイメージ）、`df -h /var/lib/rancher /var/lib/containerd`（置き場所の空きの確かめ。どちらにあるかは未確認）。pablo・duchamp・oeilvert・chirico で `sudo -n` が通ることは 2026-12-24 の ssh の試験で確かめた
 4. 申請は、誰が流すかを本人が決め、計画にその手順（1 台ずつ、止めどころ、`lh-watch.sh` の見張り）を書いて承認を得てから。それまでは申請しない
 
@@ -924,6 +924,8 @@ $KM delete engineimages.longhorn.io ei-2f3240cb
 - detached の 5 本のバックアップ（§3.2）
 - 事前 pull を流すか、誰が流すか（§4 段 3 の前「事前 pull の確かめ」）。本人はネメシスに代わってほしい（2026-12-25 10:36）。代わるなら、`access` の ssh の申請と 1 台ずつの手順をこの計画に足して承認を得る
 - Prometheus の停止・再開を誰が行うか。本人は代わってほしい（2026-12-25 10:36）が、`longhorn-maint` ではできない（`kube-grant.md` 212 行）。ペネロペが `replicas` を 0 にして元に戻す方法と Argo CD の selfHeal を確かめる（2026-12-25 10:37。`paused` は Operator の調整を止めるだけで Pod は止まらない）。権限が決まるまでは本人が行う
+  - 代わる案が通ったとき計画に入れること（ペネロペ 2026-12-25 10:39）: 窓を閉じる前の止めどころは、`spec.replicas` が 2 に戻ったことに加え、Prometheus の 2 つの Pod が Running・Ready で、監視が再開したこと（`Watchdog` が流れ、fraction の dead man's switch の Check が up に戻ったこと。Check は本人が外の画面で見る）まで。期限が切れても監視は自動で戻らないので、ネメシスが止まったときに 0→2 に戻すのは本人の道として残す
+  - 試験（本人の立ち会いで実際に同時に発行する）: `longhorn-maint` とこの権限で context と認証情報（受け取り用の Secret のキー・Sentinel のサロゲート）が分かれていること。片方を閉じても、もう片方が使えること
 - 作ったスナップショット・バックアップ・SystemBackup をいつ消すか（`longhorn-maint` では消せない。スナップショットはディスクを使い続ける）
 - 承認した PR をマージしてから作業するか（ADR 0009 216 行で、最初の計画に委ねられている）。この計画では「承認した commit の計画で作業し、記録の PR と一緒にマージする」形を案とする
 - 段 8 の後に残る v1.13.0 の instance-manager（エンジンを持つもの）を片付けるか（前回は `runbook-old-instance-manager.md` で別に片付けた）
